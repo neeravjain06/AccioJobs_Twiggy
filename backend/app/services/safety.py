@@ -21,8 +21,9 @@ WORDS = {tag: {tag} for tag in TAGS} | {
     "cashew": {"tree_nut"}, "almond": {"tree_nut"}, "walnut": {"tree_nut"}, "pistachio": {"tree_nut"},
     "nut": {"peanut", "tree_nut"},
 }
-FILLER = set("a an am and any allergen allergens allergic allergies allergy food foods free i "
-             "intolerance intolerant no of or product products the to with without".split())
+FILLER = set("and any allergen allergens allergic allergies allergy but food foods free has have "
+             "intolerance intolerant none not only please product products severe severely the very "
+             "with without".split())
 
 Refusal = tuple[str, str]  # code, message
 
@@ -42,7 +43,10 @@ def parse_allergens(phrases: Iterable[str]) -> tuple[set[str], set[str]]:
                 tags = WORDS.get(key) or WORDS.get(key.removesuffix("s"))
                 if tags or size == 1:
                     break
-            found |= tags or {key} - FILLER
+            if tags:
+                found |= tags
+            elif len(key) > 2 and key not in FILLER:  # skips "to", and the "m" in "I'm"
+                found.add(key)
             del words[:size]
     return found & TAGS, found - TAGS
 
@@ -77,7 +81,7 @@ def blocked(dish, limits: Limits) -> Refusal | None:
                                     "which must be avoided. Choose another dish.")
     # The data has no tag for these, but a dish called "Fish Fry" is clear enough.
     for word in sorted(limits.unverified):
-        if re.search(rf"\b{re.escape(word.removesuffix('s'))}", dish.name.lower()):
+        if re.search(rf"\b{re.escape(word.removesuffix('s'))}s?\b", dish.name.lower()):
             return "ALLERGEN_BLOCKED", f"{dish.name} appears to contain {word}. Choose another dish."
     return None
 

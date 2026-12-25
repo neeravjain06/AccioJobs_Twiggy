@@ -52,6 +52,12 @@ class ProfileIn(BaseModel):
         return self
 
 
+class ProfileUpdate(ProfileIn):
+    # Both required: a client that forgets one gets an error instead of erasing allergies.
+    allergens: Allergens
+    unverified_allergens: Allergens
+
+
 class ProfileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     address: str
@@ -113,7 +119,7 @@ async def read_profile(user: AnyUser) -> ProfileOut:
 
 
 @router.put("/profile")
-async def write_profile(user: SessionUser, body: ProfileIn) -> ProfileOut:
+async def write_profile(user: SessionUser, body: ProfileUpdate) -> ProfileOut:
     return ProfileOut.model_validate(await accounts.save_profile(user, **body.model_dump()))
 
 

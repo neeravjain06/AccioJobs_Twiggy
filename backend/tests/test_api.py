@@ -152,11 +152,23 @@ async def test_missing_and_bad_tokens():
 async def test_an_assistants_token_cannot_change_limits_or_mint_tokens():
     c = await signed_up(allergens=["peanut"])
     outside = client((await c.post("/api/tokens")).json()["token"])
-    body = {"city": "Bengaluru", "diet": "nonveg", "allergens": [], "address": "1 Test Road"}
+    body = {"city": "Bengaluru", "diet": "nonveg", "allergens": [], "unverified_allergens": [],
+            "address": "1 Test Road"}
     assert (await outside.put("/api/profile", json=body)).status_code == 401
     assert (await outside.post("/api/tokens")).status_code == 401
     assert (await c.get("/api/profile")).json()["allergens"] == ["peanut"]
     assert (await c.put("/api/profile", json=body)).json()["allergens"] == []
+
+
+async def test_saving_a_profile_back_keeps_every_allergy():
+    c = await signed_up(allergens=["milk", "fish"])
+    loaded = (await c.get("/api/profile")).json()
+    saved = (await c.put("/api/profile", json=loaded | {"address": "2 New Road"})).json()
+    assert saved == loaded | {"address": "2 New Road"}
+    assert (saved["allergens"], saved["unverified_allergens"]) == (["dairy"], ["fish"])
+    for field in ("allergens", "unverified_allergens"):
+        partial = {k: v for k, v in loaded.items() if k != field}
+        assert (await c.put("/api/profile", json=partial)).status_code == 422
 
 
 async def test_session_cookie_is_not_a_bearer_token():

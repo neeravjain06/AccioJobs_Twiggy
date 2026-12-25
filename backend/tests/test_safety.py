@@ -66,6 +66,17 @@ def test_unknown_words_are_unverified_and_blanks_ignored():
     assert parse_allergens(["peanut and sesame allergy"]) == ({"peanut"}, {"sesame"})
 
 
+def test_sentences_leave_no_stray_words():
+    assert parse_allergens(["I'm allergic to peanuts"]) == ({"peanut"}, set())
+    assert parse_allergens(["none"]) == parse_allergens(["No allergies"]) == (set(), set())
+    assert parse_allergens(["I have a severe fish allergy"]) == (set(), {"fish"})
+
+
+def test_unverified_words_match_whole_words_only():
+    assert code(dish("Butter Chicken", "nonveg"), "nonveg", unverified=["butt"]) is None
+    assert code(dish("Mushroom Soup"), "nonveg", unverified=["mushrooms"]) == "ALLERGEN_BLOCKED"
+
+
 def test_everyday_words_saved_in_a_profile_still_protect():
     profile = SimpleNamespace(diet="veg", allergens=["milk"], unverified_allergens=["peanut allergy"])
     limits = Limits.of(profile)

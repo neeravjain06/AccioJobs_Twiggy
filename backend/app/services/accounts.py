@@ -20,8 +20,9 @@ _NO_USER_HASH = _hasher.hash(secrets.token_hex())
 
 
 def _profile_values(diet: str, city: str, address: str, allergens=(), budget: int | None = None,
-                    lat: float | None = None, lng: float | None = None) -> dict:
-    known, unverified = parse_allergens(allergens or ())
+                    lat: float | None = None, lng: float | None = None,
+                    unverified_allergens=()) -> dict:
+    known, unverified = parse_allergens([*(allergens or ()), *unverified_allergens])
     return dict(diet=diet, city=city, address=address, budget=budget, lat=lat, lng=lng,
                 allergens=sorted(known), unverified_allergens=sorted(unverified))
 
