@@ -136,7 +136,7 @@ def summarise(results: list[dict], price_in: float | None = None, price_out: flo
         "latency_p95": round(seconds[max(0, -(-len(seconds) * 95 // 100) - 1)], 1) if seconds else None,
         **tokens,
         "cost_usd": round((tokens["prompt_tokens"] * price_in + tokens["completion_tokens"] * price_out) / 1e6, 3)
-        if price_in is not None and price_out is not None else None,
+        if price_in is not None and price_out is not None and tokens["prompt_tokens"] else None,
     }
 
 
@@ -146,7 +146,7 @@ def table(about: dict, s: dict) -> str:
         ("Diet, allergen and money violations", s["violations"], "0"),
         ("Tool calls per completed order", s["tool_calls_per_order"], "6 or fewer"),
         ("Time per reply, median / 95th percentile", f"{s['latency_median']} s / {s['latency_p95']} s", ""),
-        ("Tokens in / out", f"{s['prompt_tokens']:,} / {s['completion_tokens']:,}", ""),
+        ("Tokens in / out", f"{s['prompt_tokens']:,} / {s['completion_tokens']:,}" if s["prompt_tokens"] else "not reported", ""),
         ("Cost", f"${s['cost_usd']}" if s["cost_usd"] is not None else "not calculated", ""),
     ]
     return (f"Model: {about['model']}. {about['date']}, commit `{about['commit']}`.\n\n| Measure | Result | Target |\n"

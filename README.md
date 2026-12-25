@@ -81,7 +81,7 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
   "env": {"AUTH": "Bearer YOUR_TOKEN"}}}}
 ```
 
-Tested so far: MCP Inspector, against a local server. The other three follow their docs but haven't been tried yet.
+Tested so far, against a local server: MCP Inspector, and the `mcp-remote` command that Claude Desktop would run. The Claude Desktop, Claude Code and Cursor apps themselves haven't been tried yet.
 
 ## Tests
 
@@ -143,7 +143,7 @@ Not run yet: this needs an AI key.
 
 ## Deploy
 
-**Backend:** any host that builds the [Dockerfile](Dockerfile) and keeps one instance running. It migrates and seeds the database on start. Set:
+**Backend:** any host that builds the [Dockerfile](Dockerfile) and keeps one instance running. It migrates and seeds the database on start. The image itself hasn't been built yet. Set:
 
 | Variable | Value |
 |---|---|
