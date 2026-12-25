@@ -81,7 +81,9 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
   "env": {"AUTH": "Bearer YOUR_TOKEN"}}}}
 ```
 
-Tested so far, against a local server: Claude Code (searched, previewed, ordered and tracked, 25 December 2026), MCP Inspector, and the `mcp-remote` command that Claude Desktop would run. The Claude Desktop and Cursor apps themselves haven't been tried yet.
+Tested so far, against a local server: Claude Code and Claude Desktop (both searched, previewed, ordered and tracked, 25 December 2026), and MCP Inspector. Cursor hasn't been tried yet.
+
+Start the backend before opening Claude Desktop, and keep it running outside the app. On Windows, `start-twiggy.cmd` does this if your database is in `.pgdata`.
 
 ## Tests
 

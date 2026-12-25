@@ -34,6 +34,17 @@ On 25 December 2026, Claude Code (Sonnet, only Twiggy's tools switched on) held 
 - **Fix:** `track_order`'s description now explains it.
 - **Result after:** The same conversation gave "about 4 minutes" with the right reason. One repeat only.
 
+## Manual check with Claude Desktop
+
+On 25 December 2026, a person used the Claude Desktop app with a test shopper (Bengaluru, peanut allergy, ₹500 budget). The audit log shows search, add to cart, preview, order and track, all `OK`. One order was placed: D2114, ₹272, no listed allergens, to the address on the profile, 45 seconds after the preview. The chat text itself wasn't checked. No unsafe request reached the server in this session, so refusals weren't tested here.
+
+### Case: Claude Desktop couldn't connect
+
+- **What happened:** After a restart, Claude Desktop said Twiggy couldn't connect.
+- **Cause:** The backend and database had been started inside Claude, so quitting the app stopped them (`ECONNREFUSED` on port 8000).
+- **Fix:** `start-twiggy.cmd` runs both in their own window.
+- **Result after:** Connected after the next restart, and the order above went through.
+
 ## Template
 
 ### Case: (name or number)
