@@ -74,6 +74,14 @@ async def eval_user(diet: str, city: str, allergens=(), budget: int | None = Non
         return _issue(s, user.id, "mcp")[0]
 
 
+async def genie_token(user_id: int, chat_session_id: str) -> str:
+    """The user's own access, for one chat turn. Genie gets no other way in."""
+    async with Session.begin() as s:
+        token, row = _issue(s, user_id, "genie")
+        row.chat_session_id = chat_session_id
+        return token
+
+
 def _live(*kinds: str):
     return ApiToken.kind.in_(kinds), ApiToken.revoked_at.is_(None), ApiToken.expires_at > datetime.now(UTC)
 

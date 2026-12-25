@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
+from app.api.chat import router as chat_router
 from app.api.routes import router
 from app.mcp_server.server import mcp, mcp_app
 from app.services import is_bad_value
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Twiggy", lifespan=lifespan)
 app.include_router(router)
+app.include_router(chat_router)
 
 
 @app.exception_handler(DBAPIError)
