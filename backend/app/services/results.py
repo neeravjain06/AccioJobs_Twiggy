@@ -80,5 +80,23 @@ class PreviewResult(CartResult):
 
 class OrderResult(Result):
     order_id: str | None = None
+    status: str | None = None
     total: int | None = None
     eta_minutes: int | None = None
+
+
+class StatusChange(BaseModel):
+    status: str
+    at: datetime
+
+
+class OrderDetail(OrderResult):
+    restaurant_name: str | None = None
+    items: list[CartLine] = []
+    address: str | None = None
+    history: list[StatusChange] = []
+    seconds_left: int | None = None  # in simulator time, which runs faster than eta_minutes
+
+
+class OrderList(Result):
+    orders: list[OrderDetail] = []

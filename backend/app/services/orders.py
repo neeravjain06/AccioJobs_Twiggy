@@ -1,20 +1,25 @@
-"""Preview and place. An order needs an ID that only preview() can issue (PRD 7.5, 7.6)."""
+"""Preview, place, track and cancel. An order needs an ID that only preview() issues (PRD 7.5, 7.6)."""
 import hashlib
 import json
+import math
 import secrets
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from app import config
 from app.db.models import Cart, Order, Preview, Profile, Restaurant
 from app.db.session import Session
 from app.services import cart as carts
-from app.services.results import OrderResult, PreviewResult, Warning
+from app.services.results import (
+    OrderDetail, OrderList, OrderResult, PreviewResult, StatusChange, Warning)
 from app.services.safety import Limits, refusal
 
 CONFIRMATION_MINUTES = 10
 HIGH_VALUE_ABOVE = 2000
+STAGES = {"PLACED": 0, "ACCEPTED": 20, "PREPARING": 60, "OUT_FOR_DELIVERY": 120, "DELIVERED": 240}
+CAN_CANCEL = {"PLACED", "ACCEPTED"}
 WARNING_CODES = {"OVER_BUDGET", "HIGH_VALUE", "UNVERIFIED_ALLERGEN"}
 
 
@@ -120,7 +125,8 @@ async def place(user_id: int, confirmation_id: str) -> OrderResult:
         order = await s.scalar(select(Order).where(Order.preview_id == issued.id))
         if order:
             return refuse("ALREADY_PLACED", "This order was already placed. No new order was made.",
-                          order_id=order.id, total=order.total, eta_minutes=order.eta_minutes)
+                          order_id=order.id, total=order.total, eta_minutes=order.eta_minutes,
+                          status=_detail(order).status)
 
         # Check 3
         if issued.expires_at <= datetime.now(UTC):
@@ -145,8 +151,67 @@ async def place(user_id: int, confirmation_id: str) -> OrderResult:
 
         order = Order(id=secrets.token_hex(8), user_id=user_id, preview_id=issued.id,
                       snapshot=issued.snapshot, total=issued.total, eta_minutes=issued.eta_minutes,
-                      address=profile.address)
+                      address=profile.address, placed_at=datetime.now(UTC))
         s.add(order)
         cart.status = "ordered"
-        return OrderResult(order_id=order.id, total=order.total, eta_minutes=order.eta_minutes,
+        return OrderResult(order_id=order.id, status="PLACED", total=order.total, eta_minutes=order.eta_minutes,
                            message=f"Order placed. It should arrive in about {order.eta_minutes} minutes.")
+
+
+def history(placed_at: datetime, cancelled_at: datetime | None, now: datetime) -> list[StatusChange]:
+    """The simulator (PRD 13). Status is worked out from the clock, so nothing runs in the background."""
+    end = cancelled_at or now
+    steps = [StatusChange(status=name, at=placed_at + timedelta(seconds=seconds / config.SIM_SPEED))
+             for name, seconds in STAGES.items()]
+    # An order always has its first status, even if two servers' clocks disagree slightly.
+    steps = steps[:1] + [step for step in steps[1:] if step.at <= end]
+    if cancelled_at:
+        steps.append(StatusChange(status="CANCELLED", at=cancelled_at))
+    return steps
+
+
+def _detail(order: Order) -> OrderDetail:
+    now = datetime.now(UTC)
+    steps = history(order.placed_at, order.cancelled_at, now)
+    delivered = order.placed_at + timedelta(seconds=STAGES["DELIVERED"] / config.SIM_SPEED)
+    return OrderDetail(
+        order_id=order.id, status=steps[-1].status, history=steps, total=order.total,
+        eta_minutes=order.eta_minutes, address=order.address,
+        restaurant_name=order.snapshot["restaurant_name"], items=order.snapshot["items"],
+        seconds_left=None if order.cancelled_at else max(0, math.ceil((delivered - now).total_seconds())))
+
+
+NO_ORDER = OrderDetail(ok=False, code="NOT_FOUND", message="No order found.")
+
+
+async def track(user_id: int, order_id: str | None = None) -> OrderDetail:
+    """One order, or the latest if no ID is given."""
+    query = select(Order).where(Order.user_id == user_id).order_by(Order.placed_at.desc()).limit(1)
+    if order_id is not None:
+        query = query.where(Order.id == order_id)
+    async with Session() as s:
+        order = await s.scalar(query)
+    return _detail(order) if order else NO_ORDER
+
+
+async def recent(user_id: int, limit: int = 50) -> OrderList:
+    async with Session() as s:
+        found = await s.scalars(select(Order).where(Order.user_id == user_id)
+                                .order_by(Order.placed_at.desc()).limit(limit))
+        return OrderList(orders=[_detail(o) for o in found])
+
+
+async def cancel(user_id: int, order_id: str) -> OrderDetail:
+    async with Session.begin() as s:
+        order = await s.scalar(select(Order).where(
+            Order.id == order_id, Order.user_id == user_id).with_for_update())
+        if order is None:
+            return NO_ORDER
+        shown = _detail(order)
+        if shown.status == "CANCELLED":
+            return shown.model_copy(update={"message": "This order was already cancelled."})
+        if shown.status not in CAN_CANCEL:
+            return shown.model_copy(update={"ok": False, "code": "CANNOT_CANCEL", "message": (
+                f"It's too late to cancel: the order is {shown.status.replace('_', ' ').lower()}.")})
+        order.cancelled_at = datetime.now(UTC)
+        return _detail(order).model_copy(update={"message": "Order cancelled."})

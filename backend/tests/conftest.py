@@ -99,3 +99,10 @@ async def count(table):
         return await s.scalar(text(f"SELECT count(*) FROM {table}"))
 
 
+
+
+async def shift_order(order_id, seconds):
+    """Pretend the order was placed this much earlier."""
+    async with session.Session.begin() as s:
+        await s.execute(text("UPDATE orders SET placed_at = placed_at - make_interval(secs => :n) "
+                             "WHERE id = :id"), {"n": seconds, "id": order_id})

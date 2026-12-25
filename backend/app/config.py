@@ -11,3 +11,6 @@ if _env.exists():
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 STRICT_CITY = os.environ.get("STRICT_CITY", "true").lower() != "false"
+SIM_SPEED = float(os.environ.get("SIM_SPEED", "1"))
+if not SIM_SPEED > 0:
+    raise RuntimeError("SIM_SPEED must be above 0.")
