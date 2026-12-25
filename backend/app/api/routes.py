@@ -106,6 +106,14 @@ async def login(body: Login, response: Response) -> Done:
     return _start_session(response, token)
 
 
+@router.post("/auth/demo/{name}", dependencies=[rate_limit("demo", LOGIN_PER_MINUTE)])
+async def demo(name: str, response: Response) -> Done:
+    token = await accounts.demo_login(name)
+    if token is None:
+        raise HTTPException(404, "No such demo user.")
+    return _start_session(response, token)
+
+
 @router.post("/auth/logout", status_code=204)
 async def logout(request: Request, response: Response) -> None:
     if token := request.cookies.get(COOKIE):

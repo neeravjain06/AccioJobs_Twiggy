@@ -224,3 +224,17 @@ async def test_odd_input_is_a_422_not_a_crash():
     assert (await c.get("/api/restaurants", params={"max_price": 10**12})).status_code == 200
     assert (await c.get("/api/orders/%00")).status_code == 422
     assert (await c.post("/api/cart/items", json={"dish_id": "\x00"})).status_code == 422
+
+
+async def test_demo_logins_are_fresh_copies():
+    diets = {"asha": "jain", "ravi": "nonveg", "meera": "veg", "sam": "eggetarian"}
+    for name, diet in diets.items():
+        c = client()
+        assert (await c.post(f"/api/auth/demo/{name}")).status_code == 200
+        assert (await c.get("/api/profile")).json()["diet"] == diet
+    one, two = client(), client()
+    await one.post("/api/auth/demo/ravi")
+    await one.post("/api/cart/items", json={"dish_id": "D0001"})
+    await two.post("/api/auth/demo/ravi")
+    assert (await two.get("/api/cart")).json()["items"] == []
+    assert (await one.post("/api/auth/demo/bob")).status_code == 404

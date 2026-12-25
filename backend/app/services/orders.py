@@ -42,6 +42,8 @@ def _first_refusal(rows, restaurant, profile, limits):
 
 
 def _warnings(total: int, profile, limits: Limits) -> list[Warning]:
+    if config.PROMPT_ONLY:
+        return []
     found = []
     if profile.budget is not None and total > profile.budget:
         found.append(Warning(code="OVER_BUDGET", message=(
@@ -102,7 +104,7 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
 
         if reason := _first_refusal(rows, restaurant, profile, limits):
             return PreviewResult(ok=False, code=reason[0], message=reason[1], **shown)
-        if max_total is not None and total > max_total:
+        if max_total is not None and total > max_total and not config.PROMPT_ONLY:
             return PreviewResult(ok=False, code="OVER_MAX_TOTAL", **shown, message=(
                 f"The total is ₹{total}, above the limit of ₹{max_total}. Change the cart."))
 

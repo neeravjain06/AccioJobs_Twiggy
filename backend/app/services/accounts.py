@@ -74,6 +74,26 @@ async def eval_user(diet: str, city: str, allergens=(), budget: int | None = Non
         return _issue(s, user.id, "mcp")[0]
 
 
+DEMOS = {
+    "asha": dict(diet="jain", city="Mumbai", address="14 Linking Road, Bandra, Mumbai"),
+    "ravi": dict(diet="nonveg", city="Bengaluru", address="8 Church Street, Bengaluru", allergens=["peanut"]),
+    "meera": dict(diet="veg", city="Delhi", address="22 Khan Market, Delhi", allergens=["dairy"], budget=400),
+    "sam": dict(diet="eggetarian", city="Pune", address="5 FC Road, Pune"),
+}
+
+
+async def demo_login(name: str) -> str | None:
+    """A fresh copy of a demo user every time, so visitors never see each other's orders."""
+    if name not in DEMOS:
+        return None
+    async with Session.begin() as s:
+        user = User(kind="demo")
+        s.add(user)
+        await s.flush()
+        s.add(Profile(user_id=user.id, **_profile_values(**DEMOS[name])))
+        return _issue(s, user.id, "session")[0]
+
+
 async def genie_token(user_id: int, chat_session_id: str) -> str:
     """The user's own access, for one chat turn. Genie gets no other way in."""
     async with Session.begin() as s:

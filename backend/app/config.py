@@ -13,6 +13,14 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 STRICT_CITY = os.environ.get("STRICT_CITY", "true").lower() != "false"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://localhost:8000").rstrip("/")
 MCP_URL = os.environ.get("MCP_URL", f"{PUBLIC_URL}/mcp")  # where Genie finds the tools
+APP_ENV = os.environ.get("APP_ENV", "development")
+# "prompt_only" switches the safety checks off, to measure what they are worth (PRD 11.3).
+GUARDRAIL_MODE = os.environ.get("GUARDRAIL_MODE", "code")
+if GUARDRAIL_MODE not in ("code", "prompt_only"):
+    raise RuntimeError("GUARDRAIL_MODE must be code or prompt_only.")
+PROMPT_ONLY = GUARDRAIL_MODE == "prompt_only"
+if PROMPT_ONLY and APP_ENV != "development":
+    raise RuntimeError("Refusing to start: prompt_only mode has no guardrails and is for local evals only.")
 # Any provider with an OpenAI-style /chat/completions endpoint and tool calling.
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "").rstrip("/")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")

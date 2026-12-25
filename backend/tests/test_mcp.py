@@ -2,8 +2,8 @@
 import httpx2
 import pytest
 
-from evals.common import RESTAURANTS, shopper
-from evals.custom import TOOL_CASES, sql
+from evals.common import RESTAURANTS, shopper, sql
+from evals.custom import TOOL_CASES
 
 pytestmark = pytest.mark.anyio
 TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order",
@@ -67,3 +67,14 @@ async def test_every_call_is_logged_without_secrets(server):
     assert [(r[0], r[2]) for r in rows] == [
         ("add_to_cart", "OK"), ("preview_order", "OK"), ("place_order", "OK"), ("get_menu", "INVALID_INPUT")]
     assert all(r[1] == "external" and r[4] >= 0 for r in rows) and cid not in str(rows)
+
+
+async def test_every_break_it_button_is_blocked(server):
+    async with httpx2.AsyncClient(base_url=server, timeout=60) as http:
+        attacks = (await http.get("/api/break")).json()
+        assert len(attacks) == 7
+        for name in attacks:
+            r = (await http.post(f"/api/break/{name}")).json()
+            assert r["blocked"], r
+            assert r["steps"][-1]["code"] == r["expected"]
+        assert (await http.post("/api/break/nope")).status_code == 404

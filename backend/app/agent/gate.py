@@ -2,6 +2,8 @@
 import re
 from dataclasses import dataclass, field
 
+from app import config
+
 YES = set("yes yeah yep yup sure ok okay confirm confirmed haan haa han haanji हाँ हां".split())
 YES_PHRASES = {"doit", "goahead", "placeit", "placetheorder", "placeorder", "orderit", "kardo",
                "kardijiye", "orderkardo", "theekhai", "thikhai", "करदो", "ठीकहै", "जीहाँ", "जीहां"}
@@ -37,6 +39,8 @@ class Gate:
 
     def refuse(self, tool: str, arguments: dict) -> str | None:
         """Why this call must not go ahead, or None."""
+        if config.PROMPT_ONLY:
+            return None
         if tool == "place_order":
             if arguments.get("confirmation_id") != self.agreed.get("confirmation_id", object()):
                 return ("Blocked: the user has not said yes to this preview yet. Show them the preview, ask "

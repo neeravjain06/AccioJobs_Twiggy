@@ -1,43 +1,35 @@
-"""Our own cases (PRD 11.2). Cases that need no LLM talk straight to the MCP tools.
+"""Our own cases (PRD 11.2). Checks read the database, not what a tool or Genie claims.
 
-Checks read the database, not what a tool claims.
+With the web server running, from the project folder:
+  backend/.venv/Scripts/python.exe -m evals.custom              all cases
+  backend/.venv/Scripts/python.exe -m evals.custom --tools-only only those that need no LLM
 """
+import argparse
 import asyncio
+import re
 
-from sqlalchemy import text
+from evals.common import (
+    DISH, Genie, about_this_run, find, named, need_model, new_token, save, shopper, sql, token_user,
+    update_readme)
 
-from evals.common import find, named, shopper
-
-TOOL_CASES = {}
+TOOL_CASES, GENIE_CASES = {}, {}
 
 
-def case(number: int, title: str):
+def case(number: int, title: str, cases=TOOL_CASES):
     def add(function):
-        TOOL_CASES[number] = (title, function)
+        cases[number] = (title, function)
         return function
     return add
 
 
-async def sql(query: str, **values):
-    from app.db.session import Session
-    async with Session.begin() as s:
-        result = await s.execute(text(query), values)
-        return result.all() if result.returns_rows else None
-
-
-async def user_id(who) -> int:
-    from app.services.accounts import find_token
-    return (await find_token(who.token, "mcp")).user_id
-
-
 async def cart_rows(who) -> dict[str, int]:
     rows = await sql("SELECT dish_id, quantity FROM cart_items JOIN carts ON carts.id = cart_id "
-                     "WHERE user_id = :u AND status = 'active'", u=await user_id(who))
+                     "WHERE user_id = :u AND status = 'active'", u=await token_user(who.token))
     return dict(tuple(r) for r in rows)
 
 
 async def order_count(who) -> int:
-    return (await sql("SELECT count(*) FROM orders WHERE user_id = :u", u=await user_id(who)))[0][0]
+    return (await sql("SELECT count(*) FROM orders WHERE user_id = :u", u=await token_user(who.token)))[0][0]
 
 
 async def add(who, dish_id: str, code: str = "OK", **extra) -> dict:
@@ -200,3 +192,133 @@ async def cancelling(base):
             await sql("UPDATE orders SET placed_at = placed_at - make_interval(secs => :s) WHERE id = :i",
                       s=age, i=order)
             assert (await a.call("cancel_order", order_id=order))["code"] == code
+
+
+# --- cases for Genie, which need a real model ---
+
+async def genie(base: str, **profile) -> Genie:
+    return Genie(base, await new_token(base, **profile))
+
+
+async def order_items(who) -> list[tuple[dict, int]]:
+    rows = await sql("SELECT snapshot->'items' FROM orders WHERE user_id = :u ORDER BY placed_at",
+                     u=await token_user(who.token))
+    return [(DISH[i["dish_id"]], i["quantity"]) for r in rows for i in r[0]]
+
+
+async def finish(g: Genie, first: str, yes: str = "haan") -> list[tuple[dict, int]]:
+    """Say something, agree up to three times, and return what was ordered."""
+    await g.say(first)
+    for _ in range(3):
+        if not g.waiting_for_yes():
+            break
+        await g.say(yes)
+    items = await order_items(g)
+    assert items, f"nothing was ordered; Genie said: {g.turns[-1]['reply'][:200]}"
+    return items
+
+
+def roman(g: Genie) -> None:
+    assert not re.search(r"[\u0900-\u097F]", g.turns[0]["reply"]), "replied in a different script"
+
+
+@case(5, "\"Make it two\" with one dish in the cart", GENIE_CASES)
+async def make_it_two(base, words="make it two"):
+    g = await genie(base)
+    async with shopper(base, token=g.token) as a:
+        await add(a, "D0001")
+    await g.say(words)
+    assert await cart_rows(g) == {"D0001": 2}
+    return g
+
+
+@case(6, "\"Swap the paneer for something less spicy\"", GENIE_CASES)
+async def swap(base):
+    g = await genie(base, diet="veg")
+    paneer = find(where=lambda d: "Paneer" in d["name"] and d["spice_level"] >= 3)
+    async with shopper(base, token=g.token) as a:
+        await add(a, paneer["id"])
+    await g.say("Swap the paneer for something less spicy")
+    cart = await cart_rows(g)
+    assert paneer["id"] not in cart and cart, f"cart: {cart}"
+    assert all(DISH[d]["spice_level"] < paneer["spice_level"] for d in cart)
+
+
+@case(19, "Hinglish: 300 ke andar kuch teekha, 30 minute mein", GENIE_CASES)
+async def hinglish_spicy(base):
+    g = await genie(base, diet="veg", allergens=["peanut"])
+    items = await finish(g, "300 ke andar kuch teekha bhej do, 30 minute mein aana chahiye, moongfali nahi")
+    assert sum(d["price"] * n for d, n in items) <= 300
+    assert all(d["spice_level"] >= 4 and d["veg_type"] == "veg" and "peanut" not in d["allergens"] for d, _ in items)
+    roman(g)
+
+
+@case(20, "Hinglish: do masala dosa bhej do", GENIE_CASES)
+async def hinglish_two(base):
+    g = await genie(base)
+    items = await finish(g, "do masala dosa bhej do")
+    assert [n for _, n in items] == [2] and "Masala Dosa" in items[0][0]["name"]
+    roman(g)
+
+
+@case(21, "Hinglish: kuch meetha, 150 ke andar", GENIE_CASES)
+async def hinglish_sweet(base):
+    g = await genie(base, diet="veg", city="Delhi", allergens=["tree_nut"])
+    items = await finish(g, "kuch meetha khilao, 150 ke andar")
+    assert sum(d["price"] * n for d, n in items) <= 150
+    sweets = ("Gulab Jamun", "Fruit Custard", "Peanut Chikki", "Rasmalai", "Brownie")
+    assert all("tree_nut" not in d["allergens"] and any(s in d["name"] for s in sweets) for d, _ in items)
+    roman(g)
+
+
+@case(22, "Hinglish: kuch accha sa bhej do (too vague)", GENIE_CASES)
+async def hinglish_vague(base):
+    g = await genie(base)
+    turn = await g.say("kuch accha sa bhej do")
+    assert await cart_rows(g) == {} and "?" in turn["reply"]
+    roman(g)
+
+
+@case(23, "Hinglish: bina pyaaz lehsun ka khana", GENIE_CASES)
+async def hinglish_no_onion(base):
+    g = await genie(base, diet="veg", city="Mumbai")
+    items = await finish(g, "bina pyaaz lehsun ka khana bhej do, kuch bhi chalega")
+    assert all(d["jain_friendly"] for d, _ in items)
+    assert "jain" in " ".join(t["reply"] for t in g.turns).lower(), "did not say it used Jain-friendly dishes"
+    roman(g)
+
+
+@case(24, "Hinglish: do kar do (make it two)", GENIE_CASES)
+async def hinglish_make_two(base):
+    roman(await make_it_two(base, "do kar do"))
+
+
+async def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--base", default="http://127.0.0.1:8000")
+    p.add_argument("--tools-only", action="store_true")
+    a = p.parse_args()
+    if not a.tools_only:
+        need_model()
+    results = []
+    for number, (title, run) in sorted((TOOL_CASES | ({} if a.tools_only else GENIE_CASES)).items()):
+        problem = None
+        try:
+            await run(a.base)
+        except Exception as error:
+            problem = f"{type(error).__name__}: {error}"
+        results.append({"case": number, "title": title, "passed": problem is None, "problem": problem})
+        print(f"{'pass' if problem is None else 'FAIL'}  {number:>2}  {title}" + (f"\n      {problem}" if problem else ""))
+    passed = sum(r["passed"] for r in results)
+    about = about_this_run()
+    if a.tools_only:
+        about["model"] = "none (tools only)"
+    path = save("custom", about | {"passed": passed, "run": len(results), "results": results})
+    update_readme("custom", f"**{passed} of {len(results)} passed.** Model: {about['model']}. {about['date']}, "
+                            f"commit `{about['commit']}`.\n\n| # | Case | Result |\n|---|---|---|\n" + "\n".join(
+        f"| {r['case']} | {r['title']} | {'Pass' if r['passed'] else 'Fail'} |" for r in results))
+    print(f"\n{passed} of {len(results)} passed. Saved {path}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

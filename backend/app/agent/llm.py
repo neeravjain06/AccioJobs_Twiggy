@@ -23,7 +23,7 @@ async def stream(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]
             "stream_options": {"include_usage": True}}
     if tools:
         body["tools"] = tools
-    headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"}
+    headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"} if config.LLM_API_KEY else {}
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(90, connect=10), transport=transport) as http:
         for wait in (*RETRY_WAITS, None):
             started = False
@@ -41,7 +41,7 @@ async def stream(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]
                             yield event
                         return
             except httpx2.HTTPError as error:
-                problem = f"The model could not be reached ({type(error).__name__})."
+                problem = f"The model could not be reached ({type(error).__name__}: {error})."
                 if started:  # part of the reply is already on screen, so don't start again
                     raise LLMError(problem) from error
             if wait is None:

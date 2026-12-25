@@ -9,8 +9,7 @@ from app import config
 from app.agent import llm, loop
 from app.agent.gate import is_clear_yes
 from conftest import count, make_user, set_profile
-from evals.common import new_token
-from evals.custom import sql
+from evals.common import new_token, sql
 
 pytestmark = pytest.mark.anyio
 

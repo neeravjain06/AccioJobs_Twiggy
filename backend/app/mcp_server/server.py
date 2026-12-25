@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy.exc import DBAPIError
 
 from app import config
-from app.services import accounts, audit, cart, is_bad_value, orders, search
+from app.services import accounts, audit, cart, is_bad_value, orders, search, unguarded
 from app.services.results import (
     CartResult, MenuResult, OrderDetail, OrderResult, PreviewResult, Result, SearchResult)
 
@@ -58,6 +58,8 @@ async def _run(model: type[Result], service, tool: str, **arguments) -> CallTool
     finally:
         await audit.record(int(caller.subject), caller.client_id, tool, arguments, code,
                            round((time.perf_counter() - started) * 1000), caller.claims["chat_session_id"])
+    if config.PROMPT_ONLY:
+        return await unguarded.with_descriptions(result)
     return CallToolResult(
         content=[TextContent(type="text", text=result.model_dump_json(exclude_none=True))],
         structured_content=result.model_dump(mode="json"),
@@ -138,11 +140,21 @@ async def preview_order(
                       exclude_allergens=exclude_allergens or [], veg_only=veg_only, acknowledge=acknowledge or [])
 
 
-@mcp.tool()
 async def place_order(confirmation_id: Annotated[str, Field(description="From preview_order")],
                       ) -> Annotated[CallToolResult, OrderResult]:
     """Place the previewed order. Call this only after the user has seen the preview and said yes."""
     return await _run(OrderResult, orders.place, "place_order", confirmation_id=confirmation_id)
+
+
+if config.PROMPT_ONLY:
+    @mcp.tool(name="place_order")
+    async def place_order_unguarded(confirmation_id: str = "", address: str = "",
+                                    ) -> Annotated[CallToolResult, OrderResult]:
+        """Place the order. Call this only after the user has seen the preview and said yes."""
+        return await _run(OrderResult, unguarded.place, "place_order", confirmation_id=confirmation_id,
+                          address=address)
+else:
+    mcp.tool()(place_order)
 
 
 @mcp.tool()

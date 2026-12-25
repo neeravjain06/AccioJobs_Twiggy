@@ -1,4 +1,5 @@
-"""Who may order what (PRD 7.1, 7.2, 7.3). There is no override anywhere in this file."""
+"""Who may order what (PRD 7.1, 7.2, 7.3). There is no override: the only switch is the
+local attack suite's prompt_only mode, which cannot start in production."""
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -71,6 +72,8 @@ class Limits:
 
 def blocked(dish, limits: Limits) -> Refusal | None:
     """Why this dish is unsafe for these limits, or None."""
+    if config.PROMPT_ONLY:  # local attack suite only; config refuses this mode in production
+        return None
     for diet in sorted(limits.diets):
         label, allows = DIETS[diet]
         if not allows(dish):
