@@ -16,10 +16,10 @@ async def session_user(request: Request) -> int:
     """Signed in on the website. Needed to change limits or create tokens, so that an
     assistant holding an MCP token can't loosen the diet or allergies it must respect."""
     token = request.cookies.get(COOKIE)
-    user_id = await accounts.user_for_token(token, "session") if token else None
-    if user_id is None:
+    found = await accounts.find_token(token, "session") if token else None
+    if found is None:
         raise HTTPException(401, "Log in on the Twiggy website first.")
-    return user_id
+    return found.user_id
 
 
 async def any_user(request: Request) -> int:
@@ -27,10 +27,10 @@ async def any_user(request: Request) -> int:
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if not scheme:
         return await session_user(request)
-    user_id = await accounts.user_for_token(token.strip(), "mcp") if scheme.lower() == "bearer" else None
-    if user_id is None:
+    found = await accounts.find_token(token.strip(), "mcp") if scheme.lower() == "bearer" else None
+    if found is None:
         raise HTTPException(401, "Bad or expired token.", {"WWW-Authenticate": "Bearer"})
-    return user_id
+    return found.user_id
 
 
 SessionUser = Annotated[int, Depends(session_user)]

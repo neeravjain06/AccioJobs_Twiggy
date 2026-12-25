@@ -1,6 +1,8 @@
 import asyncio
-import json
 import os
+import socket
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -25,25 +27,8 @@ from app.db.models import Dish, Profile, Restaurant, User
 session.engine = create_async_engine(url, poolclass=NullPool)
 session.Session.configure(bind=session.engine)
 
+from evals.common import DISHES, RESTAURANTS, find, named  # noqa: F401 (used by the tests)
 from scripts.seed import seed
-
-DATA = Path(__file__).resolve().parents[2] / "data"
-RESTAURANTS = {r["id"]: r for r in json.loads((DATA / "restaurants.json").read_text(encoding="utf-8"))}
-DISHES = json.loads((DATA / "dishes.json").read_text(encoding="utf-8"))
-
-
-def find(city="Bengaluru", *, is_open=True, where=lambda d: True, n=None, restaurant=None):
-    """Dishes straight from the dataset files, so tests don't rely on the code under test."""
-    hits = [d for d in DISHES
-            if RESTAURANTS[d["restaurant_id"]]["city"] == city
-            and RESTAURANTS[d["restaurant_id"]]["is_open"] == is_open
-            and restaurant in (None, d["restaurant_id"]) and where(d)]
-    assert hits, "the dataset has no such dish"
-    return hits[0] if n is None else hits[:n]
-
-
-def named(name):
-    return lambda d: name in d["name"]
 
 
 @pytest.fixture
@@ -55,6 +40,27 @@ def anyio_backend():
 def database():
     command.upgrade(Config(str(Path(__file__).parents[1] / "alembic.ini")), "head")
     asyncio.run(seed())
+
+
+@pytest.fixture(scope="session")
+def server(database):
+    """The real app on a real port, for tests that need MCP over HTTP."""
+    import uvicorn
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    config.MCP_URL = f"http://127.0.0.1:{port}/mcp"
+    from app.main import app
+    running = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
+    thread = threading.Thread(target=running.run, daemon=True)
+    thread.start()
+    while not running.started:
+        assert thread.is_alive(), "the server did not start"
+        time.sleep(0.02)
+    yield f"http://127.0.0.1:{port}"
+    running.should_exit = True
+    thread.join()
 
 
 @pytest.fixture(autouse=True)

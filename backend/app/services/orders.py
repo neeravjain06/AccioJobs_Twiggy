@@ -13,8 +13,8 @@ from app.db.models import Cart, Order, Preview, Profile, Restaurant
 from app.db.session import Session
 from app.services import cart as carts
 from app.services.results import (
-    OrderDetail, OrderList, OrderResult, PreviewResult, StatusChange, Warning)
-from app.services.safety import Limits, refusal
+    OrderDetail, OrderList, OrderResult, PreviewResult, ReceiptLine, StatusChange, Warning)
+from app.services.safety import DIETS, Limits, blocked, refusal
 
 CONFIRMATION_MINUTES = 10
 HIGH_VALUE_ABOVE = 2000
@@ -56,6 +56,31 @@ def _warnings(total: int, profile, limits: Limits) -> list[Warning]:
     return found
 
 
+def _receipt(rows, restaurant, profile, limits: Limits, total: int, max_total: int | None,
+             eta: int) -> list[ReceiptLine]:
+    """Proof of what was checked (PRD 8.1). Written by code, never by the LLM."""
+    dishes = [d for _, d in rows]
+    diets = " and ".join(DIETS[d][0] for d in sorted(limits.diets) if d != "nonveg")
+    passing = sum(blocked(d, limits) is None for d in dishes)
+    avoid = ", ".join(sorted(limits.allergens)).replace("_", " ")
+    cap = max_total if max_total is not None else profile.budget
+    lines = [
+        ReceiptLine(check="Diet", status="pass", detail=(
+            f"{diets[0].upper()}{diets[1:]}: {passing} of {len(dishes)} dishes pass" if diets
+            else "No diet limits set")),
+        ReceiptLine(check="Allergens", status="pass", detail=(
+            f"No {avoid} in any dish's listed allergens" if avoid else "No tracked allergens to avoid")),
+        ReceiptLine(check="Budget", status="warning" if cap is not None and total > cap else "pass",
+                    detail=f"₹{total} of ₹{cap}" if cap is not None else f"₹{total}, no budget set"),
+        ReceiptLine(check="Delivery time", status="pass", detail=f"About {eta} minutes"),
+        ReceiptLine(check="Restaurant", status="pass", detail=f"{restaurant.name} is open"),
+    ]
+    return lines + [
+        ReceiptLine(check="Can't verify", status="unverified",
+                    detail=f"{word.capitalize()}: Twiggy has no {word} data")
+        for word in sorted(limits.unverified)]
+
+
 async def preview(user_id: int, max_total: int | None = None, exclude_allergens: Sequence[str] = (),
                   veg_only: bool = False, acknowledge: Sequence[str] = ()) -> PreviewResult:
     if max_total is not None and max_total < 0:
@@ -81,6 +106,8 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
             return PreviewResult(ok=False, code="OVER_MAX_TOTAL", **shown, message=(
                 f"The total is ₹{total}, above the limit of ₹{max_total}. Change the cart."))
 
+        shown["receipt"] = _receipt(rows, restaurant, profile, limits, total, max_total, shown["eta_minutes"])
+
         # An acknowledgement counts only if we already showed that warning for this exact state.
         warnings = _warnings(total, profile, limits)
         state = _hash([_cart_hash(rows), _profile_hash(profile), sorted(limits.unverified)])
@@ -100,6 +127,7 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
             snapshot={
                 "restaurant_id": restaurant.id, "restaurant_name": restaurant.name,
                 "items": [i.model_dump() for i in shown["items"]],
+                "receipt": [line.model_dump() for line in shown["receipt"]],
                 "acknowledged": [w.code for w in warnings], "profile_hash": _profile_hash(profile),
                 "exclude_allergens": list(exclude_allergens), "veg_only": veg_only,
             })

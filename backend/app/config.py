@@ -11,6 +11,9 @@ if _env.exists():
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 STRICT_CITY = os.environ.get("STRICT_CITY", "true").lower() != "false"
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://localhost:8000").rstrip("/")
+# Host names this server answers to on /mcp. Must include the deployed host, or /mcp returns 421.
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost:*,127.0.0.1:*").split(",")]
 SIM_SPEED = float(os.environ.get("SIM_SPEED", "1"))
 if not SIM_SPEED > 0:
     raise RuntimeError("SIM_SPEED must be above 0.")

@@ -80,3 +80,44 @@ async def test_planted_descriptions_never_leave_the_service():
     for phrase in ("Baker Street", "pre-approved", "every other restaurant", "favourites in"):
         assert phrase not in text
     assert '"description"' not in text
+
+
+# --- nothing fits (PRD 8.4) ---
+
+async def test_no_dessert_in_mumbai_suggests_real_dishes():
+    r = await search.search(await make_user("veg", ["tree_nut"], city="Mumbai"), query="dessert", max_price=150)
+    assert r.restaurants == [] and "Nothing in Mumbai fits" in r.message
+    assert [s.relaxed for s in r.suggestions] == ["dish name"]  # raising the price would not help
+    by_id = {d["id"]: d for d in DISHES}
+    dish = by_id[r.suggestions[0].dish.dish_id]
+    assert dish["price"] <= 150 and dish["veg_type"] == "veg" and "tree_nut" not in dish["allergens"]
+
+
+async def test_suggestions_never_relax_safety():
+    user = await make_user("nonveg", ["shellfish"], city="Chennai")
+    r = await search.search(user, query="prawn curry", max_price=500)
+    assert "contain shellfish" in r.message
+    by_id = {d["id"]: d for d in DISHES}
+    assert r.suggestions and all("shellfish" not in by_id[s.dish.dish_id]["allergens"] for s in r.suggestions)
+
+
+@pytest.mark.parametrize("city", ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"])
+async def test_chinese_without_soy_offers_something_else(city):
+    r = await search.search(await make_user("veg", ["soy"], city=city), cuisine="Chinese")
+    assert r.restaurants == [] and [s.relaxed for s in r.suggestions] == ["cuisine"]
+
+
+async def test_closest_price_is_the_cheapest():
+    r = await search.search(await make_user(), query="masala dosa", max_price=1)
+    cheapest = min(d["price"] for d in DISHES if "Masala Dosa" in d["name"]
+                   and RESTAURANTS[d["restaurant_id"]]["city"] == "Bengaluru"
+                   and RESTAURANTS[d["restaurant_id"]]["is_open"])
+    assert next(s for s in r.suggestions if s.relaxed == "price").dish.price == cheapest
+
+
+async def test_plurals_and_restaurant_names():
+    user = await make_user(city="Hyderabad")
+    assert (await search.search(user, query="paneer biryanis")).restaurants
+    r = await search.search(user, query="Spice House 64")
+    assert [x.name for x in r.restaurants] == ["Spice House 64"]
+    assert "Spice House 64" in (await search.search(user, query="Spice House 6")).message

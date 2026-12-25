@@ -1,4 +1,4 @@
-"""Database tables. Chat, audit log and groups arrive with their own phases."""
+"""Database tables."""
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, func, text
@@ -41,12 +41,15 @@ class ApiToken(Base):
     __tablename__ = "api_tokens"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    kind: Mapped[str]  # "session" is the website's cookie, "mcp" is for assistants
+    # "session" is the website's cookie, "mcp" is for outside assistants, and "genie" is a
+    # short-lived token our own agent uses for one chat turn.
+    kind: Mapped[str]
+    chat_session_id: Mapped[str | None] = mapped_column(ForeignKey("chat_sessions.id"))
     token_hash: Mapped[str] = mapped_column(unique=True)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(Timestamp)
     revoked_at: Mapped[datetime | None] = mapped_column(Timestamp)
-    __table_args__ = (CheckConstraint("kind IN ('session','mcp')", name="token_kind"),)
+    __table_args__ = (CheckConstraint("kind IN ('session','mcp','genie')", name="token_kind"),)
 
 
 class Restaurant(Base):
@@ -131,3 +134,35 @@ class Order(Base):
     address: Mapped[str] = mapped_column(Text)
     placed_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     cancelled_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # What the user was last asked to agree to: {"confirmation_id": ..., "codes": [...]}
+    pending: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("chat_sessions.id"), index=True)
+    role: Mapped[str]
+    content: Mapped[dict] = mapped_column(JSONB)  # the message exactly as the LLM sees it
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class ToolCall(Base):
+    """The audit log (PRD 8.3)."""
+    __tablename__ = "tool_calls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    source: Mapped[str]  # "genie" or "external"
+    tool: Mapped[str]
+    arguments: Mapped[dict] = mapped_column(JSONB)
+    code: Mapped[str]
+    latency_ms: Mapped[int]
+    chat_session_id: Mapped[str | None] = mapped_column(ForeignKey("chat_sessions.id"))

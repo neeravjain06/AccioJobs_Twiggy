@@ -13,7 +13,7 @@ from app.db.models import ApiToken, Profile, User
 from app.db.session import Session
 from app.services.safety import parse_allergens
 
-LIFETIME = {"session": timedelta(days=7), "mcp": timedelta(days=30)}
+LIFETIME = {"session": timedelta(days=7), "mcp": timedelta(days=30), "genie": timedelta(minutes=15)}
 _hasher = PasswordHasher()
 # Checked when an email is unknown, so that login takes as long as it does for a real user.
 _NO_USER_HASH = _hasher.hash(secrets.token_hex())
@@ -74,13 +74,13 @@ async def eval_user(diet: str, city: str, allergens=(), budget: int | None = Non
         return _issue(s, user.id, "mcp")[0]
 
 
-def _live(kind: str):
-    return ApiToken.kind == kind, ApiToken.revoked_at.is_(None), ApiToken.expires_at > datetime.now(UTC)
+def _live(*kinds: str):
+    return ApiToken.kind.in_(kinds), ApiToken.revoked_at.is_(None), ApiToken.expires_at > datetime.now(UTC)
 
 
-async def user_for_token(token: str, kind: str) -> int | None:
+async def find_token(token: str, *kinds: str) -> ApiToken | None:
     async with Session() as s:
-        return await s.scalar(select(ApiToken.user_id).where(ApiToken.token_hash == _hash(token), *_live(kind)))
+        return await s.scalar(select(ApiToken).where(ApiToken.token_hash == _hash(token), *_live(*kinds)))
 
 
 async def end_session(token: str) -> None:

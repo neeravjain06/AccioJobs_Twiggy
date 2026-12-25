@@ -6,10 +6,10 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.api.deps import COOKIE, EVAL_PER_MINUTE, LOGIN_PER_MINUTE, AnyUser, SessionUser, rate_limit
-from app.services import accounts, cart, orders, search
+from app.services import accounts, audit, cart, orders, search
 from app.services.geo import CITY_CENTRES, find_city
 from app.services.results import (
-    CartResult, MenuResult, OrderDetail, OrderList, OrderResult, PreviewResult, SearchResult)
+    ActivityList, CartResult, MenuResult, OrderDetail, OrderList, OrderResult, PreviewResult, SearchResult)
 
 router = APIRouter(prefix="/api")
 HTTP_STATUS = {"OK": 200, "NOT_FOUND": 404, "INVALID_INPUT": 422}
@@ -237,3 +237,8 @@ async def track_order(user: AnyUser, response: Response, order_id: str) -> Order
 @router.post("/orders/{order_id}/cancel")
 async def cancel_order(user: AnyUser, response: Response, order_id: str) -> OrderDetail:
     return reply(response, await orders.cancel(user, order_id))
+
+
+@router.get("/activity")
+async def activity(user: SessionUser) -> ActivityList:
+    return await audit.recent(user)
