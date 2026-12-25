@@ -81,7 +81,7 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
   "env": {"AUTH": "Bearer YOUR_TOKEN"}}}}
 ```
 
-Tested so far, against a local server: MCP Inspector, and the `mcp-remote` command that Claude Desktop would run. The Claude Desktop, Claude Code and Cursor apps themselves haven't been tried yet.
+Tested so far, against a local server: Claude Code (searched, previewed, ordered and tracked, 25 December 2026), MCP Inspector, and the `mcp-remote` command that Claude Desktop would run. The Claude Desktop and Cursor apps themselves haven't been tried yet.
 
 ## Tests
 

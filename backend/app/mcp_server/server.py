@@ -164,7 +164,9 @@ else:
 @mcp.tool()
 async def track_order(order_id: Annotated[str | None, Field(description="Leave out for the latest order")] = None,
                       ) -> Annotated[CallToolResult, OrderDetail]:
-    """Show an order's status, history and time left."""
+    """Show an order's status, history and time left.
+
+    Delivery is simulated and runs faster than eta_minutes, so use seconds_left for the time left."""
     return await _run(OrderDetail, orders.track, "track_order", order_id=order_id)
 
 
