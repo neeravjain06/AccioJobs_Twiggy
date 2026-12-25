@@ -77,6 +77,7 @@ def _receipt(rows, restaurant, party: Party, unverified: set[str], total: int, m
             passing = sum(blocked(d, limits) is None for d in theirs)
             diets, avoid = limits_in_words(limits)
             rules = ", ".join(filter(None, [diets, f"no {avoid}" if avoid else ""])) or "No limits"
+            rules = rules[0].upper() + rules[1:]
             people.append(ReceiptLine(
                 check=m.name, status="pass" if theirs else "warning",
                 detail=f"{rules}: {passing} of {len(theirs)} dishes pass" if theirs else f"{rules}: no dishes yet"))

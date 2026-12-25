@@ -69,7 +69,7 @@ async def test_receipt_has_a_row_per_person_and_only_the_host_orders():
     p = await orders.preview(host)
     rows = {x.check: x for x in p.receipt}
     assert rows["Host"].detail == "Jain: 1 of 1 dishes pass"
-    assert rows["Ravi"].detail == "no peanut: 1 of 1 dishes pass"
+    assert rows["Ravi"].detail == "No peanut: 1 of 1 dishes pass"
     assert rows["Meera"].status == "warning" and "no dishes yet" in rows["Meera"].detail
     assert (await orders.place(host, p.confirmation_id)).ok
     assert (await groups.guest_view(ravi)).status == "ordered"
