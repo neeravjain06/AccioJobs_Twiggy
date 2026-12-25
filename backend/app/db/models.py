@@ -1,0 +1,121 @@
+"""Tables for Phase 1. Tokens, chat, audit log and groups arrive with their own phases."""
+from datetime import datetime
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, func, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+Timestamp = DateTime(timezone=True)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str | None] = mapped_column(unique=True)
+    password_hash: Mapped[str | None]
+    kind: Mapped[str] = mapped_column(server_default="normal")
+    __table_args__ = (CheckConstraint("kind IN ('normal','eval','demo')", name="user_kind"),)
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    address: Mapped[str] = mapped_column(Text, server_default="")
+    city: Mapped[str]
+    lat: Mapped[float | None]
+    lng: Mapped[float | None]
+    diet: Mapped[str]
+    allergens: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    unverified_allergens: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    budget: Mapped[int | None]
+    __table_args__ = (
+        CheckConstraint("diet IN ('veg','jain','eggetarian','nonveg')", name="profile_diet"),
+    )
+
+
+class Restaurant(Base):
+    __tablename__ = "restaurants"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    city: Mapped[str] = mapped_column(index=True)
+    cuisine: Mapped[str]
+    description: Mapped[str] = mapped_column(Text)  # untrusted text: never return it (PRD 7.4)
+    lat: Mapped[float]
+    lng: Mapped[float]
+    rating: Mapped[float]
+    open_hours: Mapped[str]
+    is_open: Mapped[bool]
+    price_band: Mapped[int]
+
+
+class Dish(Base):
+    __tablename__ = "dishes"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"), index=True)
+    name: Mapped[str]
+    veg_type: Mapped[str]
+    jain_friendly: Mapped[bool]
+    spice_level: Mapped[int]
+    allergens: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    price: Mapped[int]
+    prep_minutes: Mapped[int]
+    rating: Mapped[float]
+    __table_args__ = (CheckConstraint("spice_level BETWEEN 0 AND 5", name="dish_spice"),)
+
+
+class Cart(Base):
+    __tablename__ = "carts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
+    status: Mapped[str] = mapped_column(server_default="active")
+    # Warnings already shown for one exact state of this cart. An acknowledgement
+    # only counts if its warning is in here.
+    warned_for: Mapped[str | None]
+    warned_codes: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    __table_args__ = (
+        CheckConstraint("status IN ('active','ordered')", name="cart_status"),
+        Index("one_active_cart_per_user", "user_id", unique=True,
+              postgresql_where=text("status = 'active'")),
+    )
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cart_id: Mapped[int] = mapped_column(ForeignKey("carts.id"))
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"))
+    quantity: Mapped[int]
+    __table_args__ = (
+        Index("one_row_per_dish", "cart_id", "dish_id", unique=True),
+        CheckConstraint("quantity BETWEEN 1 AND 50", name="item_quantity"),
+    )
+
+
+class Preview(Base):
+    __tablename__ = "previews"
+    id: Mapped[str] = mapped_column(primary_key=True)  # the confirmation ID
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    cart_id: Mapped[int] = mapped_column(ForeignKey("carts.id"))
+    cart_hash: Mapped[str]
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    total: Mapped[int]
+    eta_minutes: Mapped[int]
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    preview_id: Mapped[str] = mapped_column(ForeignKey("previews.id"), unique=True)
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    total: Mapped[int]
+    eta_minutes: Mapped[int]
+    address: Mapped[str] = mapped_column(Text)
+    placed_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    cancelled_at: Mapped[datetime | None] = mapped_column(Timestamp)
