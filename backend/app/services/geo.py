@@ -13,6 +13,14 @@ CITY_CENTRES = {
     "Pune": (18.5116, 73.8745),
 }
 
+ALIASES = {"bangalore": "Bengaluru"}
+
+
+def find_city(name: str) -> str | None:
+    """The city's proper name, whatever the case, or None if Twiggy isn't there."""
+    name = name.strip().lower()
+    return ALIASES.get(name) or next((c for c in CITY_CENTRES if c.lower() == name), None)
+
 
 def travel_minutes(profile, restaurant) -> int:
     if profile.lat is None or profile.lng is None:

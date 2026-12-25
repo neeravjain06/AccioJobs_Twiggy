@@ -1,4 +1,4 @@
-"""Tables for Phase 1. Tokens, chat, audit log and groups arrive with their own phases."""
+"""Database tables. Chat, audit log and groups arrive with their own phases."""
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, func, text
@@ -35,6 +35,18 @@ class Profile(Base):
     __table_args__ = (
         CheckConstraint("diet IN ('veg','jain','eggetarian','nonveg')", name="profile_diet"),
     )
+
+
+class ApiToken(Base):
+    __tablename__ = "api_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str]  # "session" is the website's cookie, "mcp" is for assistants
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+    revoked_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    __table_args__ = (CheckConstraint("kind IN ('session','mcp')", name="token_kind"),)
 
 
 class Restaurant(Base):
