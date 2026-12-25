@@ -238,3 +238,13 @@ async def test_demo_logins_are_fresh_copies():
     await two.post("/api/auth/demo/ravi")
     assert (await two.get("/api/cart")).json()["items"] == []
     assert (await one.post("/api/auth/demo/bob")).status_code == 404
+
+
+@pytest.mark.parametrize("given, used", [
+    ("postgresql://u:p%40x@h.neon.tech/db?sslmode=require&channel_binding=require", "postgresql+asyncpg://u:p%40x@h.neon.tech/db?ssl=require"),
+    ("postgres://u:p@h:5432/db", "postgresql+asyncpg://u:p@h:5432/db"),
+    ("postgresql+asyncpg://u@127.0.0.1:5433/db", "postgresql+asyncpg://u@127.0.0.1:5433/db"),
+])
+def test_hosted_database_addresses(given, used):
+    from app.config import database_url
+    assert database_url(given) == used
