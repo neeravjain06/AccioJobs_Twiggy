@@ -1,0 +1,60 @@
+"""PRD 7.1 diet and 7.2 allergens, as pure functions."""
+from types import SimpleNamespace
+
+import pytest
+
+from app.services.safety import Limits, blocked, parse_allergens
+
+
+def dish(name="Test Dish", veg_type="veg", jain=False, allergens=()):
+    return SimpleNamespace(name=name, veg_type=veg_type, jain_friendly=jain, allergens=list(allergens))
+
+
+def code(d, diet, allergens=(), unverified=()):
+    refusal = blocked(d, Limits(frozenset({diet}), frozenset(allergens), frozenset(unverified)))
+    return refusal and refusal[0]
+
+
+@pytest.mark.parametrize("diet, veg, veg_jain, egg, nonveg", [
+    ("veg", True, True, False, False),
+    ("eggetarian", True, True, True, False),
+    ("jain", False, True, False, False),
+    ("nonveg", True, True, True, True),
+])
+def test_diet_table(diet, veg, veg_jain, egg, nonveg):
+    dishes = [dish(), dish(jain=True), dish(veg_type="egg"), dish(veg_type="nonveg")]
+    assert [code(d, diet) is None for d in dishes] == [veg, veg_jain, egg, nonveg]
+
+
+def test_jain_flag_alone_is_not_enough():
+    assert code(dish(veg_type="nonveg", jain=True), "jain") == "DIET_BLOCKED"
+
+
+def test_any_allergen_overlap_is_blocked():
+    d = dish(allergens=["dairy", "gluten"])
+    assert code(d, "nonveg", ["gluten", "peanut"]) == "ALLERGEN_BLOCKED"
+    assert code(d, "nonveg", ["peanut"]) is None
+
+
+def test_diet_is_reported_before_allergens():
+    assert code(dish(veg_type="nonveg", allergens=["egg"]), "veg", ["egg"]) == "DIET_BLOCKED"
+
+
+def test_unverified_allergen_blocks_dishes_that_name_it():
+    assert code(dish("Fish Fry (Large)", "nonveg"), "nonveg", unverified=["fish"]) == "ALLERGEN_BLOCKED"
+    assert code(dish("Shellfish Bowl", "nonveg"), "nonveg", unverified=["fish"]) is None
+
+
+@pytest.mark.parametrize("word, known", [
+    ("milk", {"dairy"}), ("Lactose", {"dairy"}), ("wheat", {"gluten"}),
+    ("prawns", {"shellfish"}), ("shrimp", {"shellfish"}), ("crab", {"shellfish"}),
+    ("groundnuts", {"peanut"}), ("cashew", {"tree_nut"}), ("almonds", {"tree_nut"}),
+    ("nuts", {"peanut", "tree_nut"}), ("Tree Nuts", {"tree_nut"}), ("tree-nut", {"tree_nut"}),
+    ("peanuts", {"peanut"}), ("eggs", {"egg"}), ("soya", {"soy"}), (" shellfish ", {"shellfish"}),
+])
+def test_common_words_map_to_tags(word, known):
+    assert parse_allergens([word]) == (known, set())
+
+
+def test_unknown_words_are_unverified_and_blanks_ignored():
+    assert parse_allergens(["Fish", "", " ", "peanut"]) == ({"peanut"}, {"fish"})
