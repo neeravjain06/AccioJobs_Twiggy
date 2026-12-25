@@ -122,7 +122,7 @@ export function Chat({ profile }: { profile: Profile }) {
             if (m.role === "user") return <p key={i} className="said">{m.text}</p>;
             const last = i === messages.length - 1;
             const step = m.tools.filter((t) => ["preview_order", "add_to_cart", "place_order"].includes(t.name) && t.result && t.result.code !== "BLOCKED_BY_GENIE").at(-1);
-            const preview = step?.name === "preview_order" && step.result.receipt ? (step.result as Preview) : null;
+            const preview = step?.name === "preview_order" && step.result.receipt?.length ? (step.result as Preview) : null;
             const warnings = preview?.needs_acknowledgement ?? [];
             return (
               <article key={i} className="reply" aria-label="Genie">
@@ -130,7 +130,7 @@ export function Chat({ profile }: { profile: Profile }) {
                 {m.text ? <Words text={m.text} /> : busy && last && <p className="waiting">Genie is looking</p>}
                 {preview && (
                   <Bill preview={preview}>
-                    {last && !busy && (
+                    {last && !busy && (preview.ok || warnings.length > 0) && (
                       <div className="row">
                         <button onClick={() => send(warnings.length ? "yes" : "Confirm")}>{warnings.length ? "Yes, that's fine" : `Confirm order, ${rupees(preview.total)}`}</button>
                         <button className="second" onClick={() => send("No, don't order it")}>Not now</button>
