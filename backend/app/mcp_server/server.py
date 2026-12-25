@@ -36,7 +36,7 @@ mcp = MCPServer(
     token_verifier=Verifier(),
     auth=AuthSettings(
         issuer_url=config.PUBLIC_URL,
-        resource_server_url=f"{config.PUBLIC_URL}/mcp",
+        resource_server_url=None,  # else clients look for an OAuth login we do not have
         validate_token_resource=False,  # the verifier only knows our own tokens
     ),
 )

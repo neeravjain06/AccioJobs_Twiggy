@@ -1,4 +1,6 @@
 """PRD 10. The host is Jain; Ravi is non-veg with a peanut allergy; Meera is veg."""
+import asyncio
+
 import pytest
 from sqlalchemy import text
 
@@ -168,3 +170,18 @@ async def test_guests_cannot_touch_each_others_dishes():
 
 async def test_member_id_without_a_group():
     assert (await cart.add(await make_user(), "D0001", member_id=1)).code == "NOT_FOUND"
+
+
+async def test_someone_joining_during_the_order_is_still_protected():
+    host = await make_user("nonveg")
+    code = (await groups.start(host)).share_code
+    await cart.add(host, MEAT)  # shared
+    cid = (await orders.preview(host)).confirmation_id
+    async with session.Session.begin() as s:
+        # Asha is halfway through joining when the host's order arrives.
+        await s.execute(text("SELECT 1 FROM groups WHERE id = :g FOR UPDATE"), {"g": code})
+        await s.execute(text("INSERT INTO group_members (group_id, name, diet) VALUES (:g, 'Asha', 'jain')"), {"g": code})
+        placing = asyncio.create_task(orders.place(host, cid))
+        await asyncio.wait([placing], timeout=1)
+    assert (await placing).code == "DIET_BLOCKED"
+    assert await count("orders") == 0

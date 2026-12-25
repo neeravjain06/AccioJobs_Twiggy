@@ -78,3 +78,11 @@ async def test_every_break_it_button_is_blocked(server):
             assert r["blocked"], r
             assert r["steps"][-1]["code"] == r["expected"]
         assert (await http.post("/api/break/nope")).status_code == 404
+
+
+async def test_no_oauth_is_advertised(server):
+    """We only take tokens. Clients such as Cursor try OAuth, and ignore the token, if they see it offered."""
+    async with httpx2.AsyncClient(base_url=server) as http:
+        assert (await http.get("/.well-known/oauth-protected-resource/mcp")).status_code == 404
+        r = await http.post("/mcp", headers={"Authorization": "Bearer nope"}, json={})
+        assert r.status_code == 401 and "resource_metadata" not in r.headers["www-authenticate"]

@@ -64,7 +64,7 @@ export default function JoinPage() {
   useEffect(() => {
     // Someone who joined this group before goes straight back in. An old group's cookie is ignored.
     (async () => {
-      const mine = sessionStorage.getItem("twiggy-group") === code && await load();
+      const mine = localStorage.getItem("twiggy-group") === code && await load();
       if (!mine) await api<{ open: boolean }>(`/join/${code}`).then((r) => setState(r.open ? "join" : "closed")).catch((e) => setError(e.message));
     })();
   }, [code, load]);
@@ -76,7 +76,7 @@ export default function JoinPage() {
         <h1>{state === "join" ? "Join the group order" : "Group order"}</h1>
         <Problem>{error}</Problem>
         {state === "closed" && <p>This group order has ended or the link has expired. Ask the host for a new link.</p>}
-        {state === "join" && <JoinForm code={code} joined={(g) => { sessionStorage.setItem("twiggy-group", code); setGroup(g); setState("in"); }} />}
+        {state === "join" && <JoinForm code={code} joined={(g) => { localStorage.setItem("twiggy-group", code); setGroup(g); setState("in"); }} />}
         {state === "in" && group?.status === "ordered" && <p className="note">The host has placed the order. Food's on the way.</p>}
         {state === "in" && group?.cart && group.you && (
           <><People members={group.cart.members ?? []} items={group.cart.items} you={group.you} edit={edit} />

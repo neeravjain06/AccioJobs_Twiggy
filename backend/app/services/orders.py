@@ -194,6 +194,7 @@ async def place(user_id: int, confirmation_id: str) -> OrderResult:
         profile = await s.scalar(
             select(Profile).where(Profile.user_id == user_id).with_for_update(read=True))
         restaurant = await s.get_one(Restaurant, cart.restaurant_id)
+        group = await s.get_one(Group, cart.group_id, with_for_update=True) if cart.group_id else None
         party = await load_party(s, profile, cart.group_id, issued.snapshot["exclude_allergens"],
                                  issued.snapshot["veg_only"])
         if reason := _first_refusal(rows, restaurant, party):
@@ -206,8 +207,8 @@ async def place(user_id: int, confirmation_id: str) -> OrderResult:
                       address=profile.address, placed_at=datetime.now(UTC))
         s.add(order)
         cart.status = "ordered"
-        if cart.group_id:
-            (await s.get_one(Group, cart.group_id)).status = "ordered"
+        if group:
+            group.status = "ordered"
         return OrderResult(order_id=order.id, status="PLACED", total=order.total, eta_minutes=order.eta_minutes,
                            message=f"Order placed. It should arrive in about {order.eta_minutes} minutes.")
 
