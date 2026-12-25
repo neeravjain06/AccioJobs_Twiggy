@@ -51,6 +51,10 @@ def test_unverified_allergen_blocks_dishes_that_name_it():
     ("groundnuts", {"peanut"}), ("cashew", {"tree_nut"}), ("almonds", {"tree_nut"}),
     ("nuts", {"peanut", "tree_nut"}), ("Tree Nuts", {"tree_nut"}), ("tree-nut", {"tree_nut"}),
     ("peanuts", {"peanut"}), ("eggs", {"egg"}), ("soya", {"soy"}), (" shellfish ", {"shellfish"}),
+    ("peanut allergy", {"peanut"}), ("no milk products", {"dairy"}), ("peanut-free", {"peanut"}),
+    ("allergic to tree nuts and eggs", {"tree_nut", "egg"}), ("shell fish", {"shellfish"}),
+    ("lobster", {"shellfish"}), ("walnuts", {"tree_nut"}), ("pistachio", {"tree_nut"}),
+    ("cheese", {"dairy"}), ("paneer", {"dairy"}),
 ])
 def test_common_words_map_to_tags(word, known):
     assert parse_allergens([word]) == (known, set())
@@ -58,3 +62,11 @@ def test_common_words_map_to_tags(word, known):
 
 def test_unknown_words_are_unverified_and_blanks_ignored():
     assert parse_allergens(["Fish", "", " ", "peanut"]) == ({"peanut"}, {"fish"})
+    assert parse_allergens(["seafood"]) == ({"shellfish"}, {"fish"})
+    assert parse_allergens(["peanut and sesame allergy"]) == ({"peanut"}, {"sesame"})
+
+
+def test_everyday_words_saved_in_a_profile_still_protect():
+    profile = SimpleNamespace(diet="veg", allergens=["milk"], unverified_allergens=["peanut allergy"])
+    limits = Limits.of(profile)
+    assert limits.allergens == {"dairy", "peanut"} and not limits.unverified

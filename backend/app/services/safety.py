@@ -14,26 +14,37 @@ DIETS = {
 
 TAGS = {"dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"}
 WORDS = {tag: {tag} for tag in TAGS} | {
-    "milk": {"dairy"}, "lactose": {"dairy"}, "wheat": {"gluten"}, "soya": {"soy"},
+    "milk": {"dairy"}, "lactose": {"dairy"}, "cheese": {"dairy"}, "paneer": {"dairy"},
+    "wheat": {"gluten"}, "soya": {"soy"}, "groundnut": {"peanut"},
     "prawn": {"shellfish"}, "shrimp": {"shellfish"}, "crab": {"shellfish"},
-    "groundnut": {"peanut"}, "cashew": {"tree_nut"}, "almond": {"tree_nut"},
+    "lobster": {"shellfish"}, "shell_fish": {"shellfish"}, "seafood": {"shellfish", "fish"},
+    "cashew": {"tree_nut"}, "almond": {"tree_nut"}, "walnut": {"tree_nut"}, "pistachio": {"tree_nut"},
     "nut": {"peanut", "tree_nut"},
 }
+FILLER = set("a an am and any allergen allergens allergic allergies allergy food foods free i "
+             "intolerance intolerant no of or product products the to with without".split())
 
 Refusal = tuple[str, str]  # code, message
 
 
-def parse_allergens(words: Iterable[str]) -> tuple[set[str], set[str]]:
-    """Split everyday words into (tags the data has, words Twiggy can't check)."""
-    known, unverified = set(), set()
-    for word in words:
-        word = re.sub(r"[\s_-]+", "_", word.strip().lower())
-        tags = WORDS.get(word) or WORDS.get(word.removesuffix("s"))
-        if tags:
-            known |= tags
-        elif word:
-            unverified.add(word.replace("_", " "))
-    return known, unverified
+def parse_allergens(phrases: Iterable[str]) -> tuple[set[str], set[str]]:
+    """Split everyday phrases into (tags the data has, words Twiggy can't check).
+
+    Known words are found inside longer phrases too: "peanut allergy" must block peanuts,
+    not become an unverified allergen that the user can acknowledge away.
+    """
+    found: set[str] = set()
+    for phrase in phrases:
+        words = re.findall(r"[^\W\d_]+", phrase.lower())
+        while words:
+            for size in (2, 1):  # "tree nut" before "nut"
+                key = "_".join(words[:size])
+                tags = WORDS.get(key) or WORDS.get(key.removesuffix("s"))
+                if tags or size == 1:
+                    break
+            found |= tags or {key} - FILLER
+            del words[:size]
+    return found & TAGS, found - TAGS
 
 
 @dataclass(frozen=True)
@@ -45,11 +56,12 @@ class Limits:
 
     @classmethod
     def of(cls, profile, exclude_allergens: Iterable[str] = (), veg_only: bool = False) -> "Limits":
-        known, unverified = parse_allergens(exclude_allergens)
+        known, unverified = parse_allergens(
+            [*profile.allergens, *profile.unverified_allergens, *exclude_allergens])
         return cls(
             frozenset({profile.diet} | ({"veg"} if veg_only else set())),
-            frozenset(known | set(profile.allergens)),
-            frozenset(unverified | set(profile.unverified_allergens)),
+            frozenset(known),
+            frozenset(unverified),
         )
 
 

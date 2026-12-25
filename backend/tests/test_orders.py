@@ -234,6 +234,15 @@ async def test_unverified_allergens_from_profile_or_message():
                  acknowledge=["UNVERIFIED_ALLERGEN"])
 
 
+async def test_a_known_allergen_in_a_phrase_cannot_be_acknowledged_away():
+    user = await make_user()
+    await cart.add(user, find(where=lambda d: "peanut" in d["allergens"])["id"])
+    for _ in range(2):
+        r = await orders.preview(user, exclude_allergens=["peanut allergy"],
+                                 acknowledge=["UNVERIFIED_ALLERGEN"])
+        assert (r.code, r.confirmation_id) == ("ALLERGEN_BLOCKED", None)
+
+
 async def test_bad_preview_input():
     user = await ready()
     assert (await orders.preview(user, max_total=-1)).code == "INVALID_INPUT"
