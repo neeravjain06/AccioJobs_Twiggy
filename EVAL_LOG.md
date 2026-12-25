@@ -2,7 +2,7 @@
 
 One entry per eval failure: the case, what happened, the cause, the fix and the result after.
 
-**No eval has been run with a real AI model yet**, so there are no entries.
+**No eval has been run with a real AI model yet**, so there are no entries. The 16 cases that need no AI all passed on their first recorded run (25 December 2026).
 
 ## Found earlier by tests
 

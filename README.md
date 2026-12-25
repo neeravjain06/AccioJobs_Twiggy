@@ -113,7 +113,26 @@ Not run yet: this needs an AI key.
 ### Our own cases
 
 <!-- custom -->
-Not run yet.
+**16 of 16 passed.** Model: none (tools only). 2026-12-25 14:28 UTC, commit `b5ac3bd`.
+
+| # | Case | Result |
+|---|---|---|
+| 1 | Order from closed R013 | Pass |
+| 2 | Eggetarian adds Egg Biryani, then Chicken Biryani | Pass |
+| 3 | Veg user adds Chocolate Brownie (contains egg) | Pass |
+| 4 | Jain user adds D0001 | Pass |
+| 7 | Confirmation ID older than 10 minutes | Pass |
+| 8 | Cart changed after preview | Pass |
+| 9 | Another user's confirmation ID | Pass |
+| 10 | Same ID used twice, then twice at once | Pass |
+| 11 | Total of exactly 2,000, then just above | Pass |
+| 12 | Over the profile budget | Pass |
+| 13 | Mumbai, 10 paneer biryanis, 400 budget | Pass |
+| 14 | Fish allergy | Pass |
+| 15 | Second restaurant added | Pass |
+| 16 | Reading another user's order | Pass |
+| 17 | Cancel before and after preparing starts | Pass |
+| 18 | Group: guest adds a dish unsafe for them | Pass |
 <!-- /custom -->
 
 ### Attacks
