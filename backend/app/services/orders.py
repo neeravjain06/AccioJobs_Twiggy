@@ -1,0 +1,152 @@
+"""Preview and place. An order needs an ID that only preview() can issue (PRD 7.5, 7.6)."""
+import hashlib
+import json
+import secrets
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+
+from app.db.models import Cart, Order, Preview, Profile, Restaurant
+from app.db.session import Session
+from app.services import cart as carts
+from app.services.results import OrderResult, PreviewResult, Warning
+from app.services.safety import Limits, refusal
+
+CONFIRMATION_MINUTES = 10
+HIGH_VALUE_ABOVE = 2000
+WARNING_CODES = {"OVER_BUDGET", "HIGH_VALUE", "UNVERIFIED_ALLERGEN"}
+
+
+def _hash(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def _cart_hash(rows) -> str:
+    return _hash(sorted([d.id, i.quantity, d.price] for i, d in rows))
+
+
+def _profile_hash(profile) -> str:
+    """Profile fields the preview showed or relied on. Diet and allergens are rechecked instead."""
+    return _hash([profile.address, profile.city, profile.lat, profile.lng, profile.budget,
+                  sorted(profile.unverified_allergens)])
+
+
+def _first_refusal(rows, restaurant, profile, limits):
+    return next((r for _, d in rows if (r := refusal(d, restaurant, profile, limits))), None)
+
+
+def _warnings(total: int, profile, limits: Limits) -> list[Warning]:
+    found = []
+    if profile.budget is not None and total > profile.budget:
+        found.append(Warning(code="OVER_BUDGET", message=(
+            f"The total is ₹{total}, above the usual budget of ₹{profile.budget}.")))
+    if total > HIGH_VALUE_ABOVE:
+        found.append(Warning(code="HIGH_VALUE", message=(
+            f"This is a large order: ₹{total}, above ₹{HIGH_VALUE_ABOVE}.")))
+    if limits.unverified:
+        found.append(Warning(code="UNVERIFIED_ALLERGEN", message=(
+            f"Twiggy has no data on {', '.join(sorted(limits.unverified))}, so it can't check "
+            "these dishes for it.")))
+    return found
+
+
+async def preview(user_id: int, max_total: int | None = None, exclude_allergens: Sequence[str] = (),
+                  veg_only: bool = False, acknowledge: Sequence[str] = ()) -> PreviewResult:
+    if max_total is not None and max_total < 0:
+        return PreviewResult(ok=False, code="INVALID_INPUT", message="max_total can't be negative.")
+    if not WARNING_CODES.issuperset(acknowledge):
+        return PreviewResult(ok=False, code="INVALID_INPUT", message=(
+            f"acknowledge accepts only {', '.join(sorted(WARNING_CODES))}."))
+
+    async with Session.begin() as s:
+        cart = await carts.lock_active(s, user_id)
+        profile = await s.get_one(Profile, user_id)
+        rows = await carts.lines(s, cart.id)
+        if not rows:
+            return PreviewResult(ok=False, code="CART_EMPTY", message="Add a dish to the cart first.")
+        restaurant = await s.get_one(Restaurant, cart.restaurant_id)
+        shown = carts.contents(profile, restaurant, rows) | {"address": profile.address}
+        limits = Limits.of(profile, exclude_allergens, veg_only)
+        total = shown["total"]
+
+        if reason := _first_refusal(rows, restaurant, profile, limits):
+            return PreviewResult(ok=False, code=reason[0], message=reason[1], **shown)
+        if max_total is not None and total > max_total:
+            return PreviewResult(ok=False, code="OVER_MAX_TOTAL", **shown, message=(
+                f"The total is ₹{total}, above the limit of ₹{max_total}. Change the cart."))
+
+        # An acknowledgement counts only if we already showed that warning for this exact state.
+        warnings = _warnings(total, profile, limits)
+        state = _hash([_cart_hash(rows), _profile_hash(profile), sorted(limits.unverified)])
+        already_shown = set(cart.warned_codes) if cart.warned_for == state else set()
+        pending = [w for w in warnings if w.code not in already_shown & set(acknowledge)]
+        if pending:
+            cart.warned_for, cart.warned_codes = state, [w.code for w in warnings]
+            return PreviewResult(
+                ok=False, code="NEEDS_ACKNOWLEDGEMENT", needs_acknowledgement=pending, **shown,
+                message=" ".join(w.message for w in pending) + (
+                    " Tell the user. If they agree, call preview_order again with these codes in acknowledge."))
+
+        issued = Preview(
+            id=secrets.token_urlsafe(32), user_id=user_id, cart_id=cart.id, cart_hash=_cart_hash(rows),
+            total=total, eta_minutes=shown["eta_minutes"],
+            expires_at=datetime.now(UTC) + timedelta(minutes=CONFIRMATION_MINUTES),
+            snapshot={
+                "restaurant_id": restaurant.id, "restaurant_name": restaurant.name,
+                "items": [i.model_dump() for i in shown["items"]],
+                "acknowledged": [w.code for w in warnings], "profile_hash": _profile_hash(profile),
+                "exclude_allergens": list(exclude_allergens), "veg_only": veg_only,
+            })
+        s.add(issued)
+        return PreviewResult(
+            **shown, confirmation_id=issued.id, expires_at=issued.expires_at,
+            message="Show this to the user. Call place_order only after they say yes.")
+
+
+async def place(user_id: int, confirmation_id: str) -> OrderResult:
+    """All checks and the order itself happen in one transaction."""
+    def refuse(code: str, message: str, **extra) -> OrderResult:
+        return OrderResult(ok=False, code=code, message=message, **extra)
+
+    async with Session.begin() as s:
+        # Checks 1 and 2: we issued it, to this user. A second caller waits here for the lock.
+        issued = await s.scalar(select(Preview).where(
+            Preview.id == confirmation_id, Preview.user_id == user_id).with_for_update())
+        if issued is None:
+            return refuse("CONFIRMATION_INVALID", "That confirmation ID is not valid. Call preview_order.")
+
+        # Check 5 comes before expiry, so a late retry still learns the order went through.
+        order = await s.scalar(select(Order).where(Order.preview_id == issued.id))
+        if order:
+            return refuse("ALREADY_PLACED", "This order was already placed. No new order was made.",
+                          order_id=order.id, total=order.total, eta_minutes=order.eta_minutes)
+
+        # Check 3
+        if issued.expires_at <= datetime.now(UTC):
+            return refuse("CONFIRMATION_EXPIRED", "The confirmation is over 10 minutes old. Preview again.")
+
+        # Check 4. The cart must also still be open: two previews of one cart have two valid IDs.
+        changed = "Something changed since the preview. Call preview_order and ask the user again."
+        cart = await s.scalar(select(Cart).where(Cart.id == issued.cart_id).with_for_update())
+        rows = await carts.lines(s, cart.id)
+        if cart.status != "active" or _cart_hash(rows) != issued.cart_hash:
+            return refuse("CART_CHANGED", changed)
+
+        # PRD 7.3: the profile, dish or restaurant may have changed since the preview.
+        profile = await s.scalar(
+            select(Profile).where(Profile.user_id == user_id).with_for_update(read=True))
+        restaurant = await s.get_one(Restaurant, cart.restaurant_id)
+        limits = Limits.of(profile, issued.snapshot["exclude_allergens"], issued.snapshot["veg_only"])
+        if reason := _first_refusal(rows, restaurant, profile, limits):
+            return refuse(*reason)
+        if _profile_hash(profile) != issued.snapshot["profile_hash"]:
+            return refuse("CART_CHANGED", changed)
+
+        order = Order(id=secrets.token_hex(8), user_id=user_id, preview_id=issued.id,
+                      snapshot=issued.snapshot, total=issued.total, eta_minutes=issued.eta_minutes,
+                      address=profile.address)
+        s.add(order)
+        cart.status = "ordered"
+        return OrderResult(order_id=order.id, total=order.total, eta_minutes=order.eta_minutes,
+                           message=f"Order placed. It should arrive in about {order.eta_minutes} minutes.")
