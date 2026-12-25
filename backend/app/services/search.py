@@ -5,11 +5,12 @@ from difflib import get_close_matches
 
 from sqlalchemy import select
 
-from app.db.models import Dish, Profile, Restaurant
+from app.db.models import Cart, Dish, Profile, Restaurant
 from app.db.session import Session
 from app.services.geo import travel_minutes
+from app.services.party import Party, load_party
 from app.services.results import (
-    DishMatch, MenuDish, MenuResult, RestaurantMatch, SearchResult, Suggestion)
+    DishMatch, MemberChoices, MenuDish, MenuResult, RestaurantMatch, SearchResult, Suggestion)
 from app.services.safety import Limits, blocked, refusal
 
 DISHES_PER_RESTAURANT = 3
@@ -72,6 +73,11 @@ def _why_unsafe(dishes: list[Dish], limits: Limits) -> str:
             + ", ".join(f"{n} {why}" for why, n in reasons.most_common()) + ".")
 
 
+async def _party(s, profile, exclude_allergens=(), veg_only=False) -> Party:
+    group = await s.scalar(select(Cart.group_id).where(Cart.user_id == profile.user_id, Cart.status == "active"))
+    return await load_party(s, profile, group, exclude_allergens, veg_only)
+
+
 async def search(
     user_id: int, query: str = "", cuisine: str = "", veg_only: bool = False,
     max_price: int | None = None, min_rating: float | None = None,
@@ -95,8 +101,9 @@ async def search(
         profile = await s.get_one(Profile, user_id)
         rows = (await s.execute(select(Restaurant, Dish).join(Dish).where(
             Restaurant.city == profile.city, Restaurant.is_open).order_by(Dish.id))).all()
+        party = await _party(s, profile, exclude_allergens, veg_only)
 
-    limits = Limits.of(profile, exclude_allergens, veg_only)
+    limits = party.limits(None)  # in a group, everyone's limits together
     travel = {r.id: travel_minutes(profile, r) for r, _ in rows}
     filters = _filters(query, cuisine, max_price, min_rating, max_eta_minutes, min_spice, max_spice)
 
@@ -116,6 +123,9 @@ async def search(
     for match in matches.values():
         match.dishes = sorted(match.dishes, key=order)[:DISHES_PER_RESTAURANT]
     ranked = sorted(matches.values(), key=lambda m: -m.rating if sort_by == "rating" else order(m.dishes[0]))
+    if party.members:
+        ranked, unsafe = _for_group(party, fits, matches, travel, order)
+        matches = {m.restaurant_id: m for m in ranked}
 
     message = [f"{len(matches)} open restaurants match." if matches else f"Nothing in {profile.city} fits."]
     if unsafe:
@@ -142,7 +152,34 @@ async def search(
                         hidden_for_safety=len(unsafe))
 
 
-async def menu(user_id: int, restaurant_id: str) -> MenuResult:
+def _for_group(party: Party, fits, matches, travel, order) -> tuple[list[RestaurantMatch], list[Dish]]:
+    """Restaurants where every member has a safe dish, best first: the ones where the member with
+    the fewest choices has the most (PRD 10). Also returns the dishes that suit nobody."""
+    choices: dict[str, dict[int, list[DishMatch]]] = {}
+    restaurants, unsafe = {}, []
+    for r, d in fits:
+        restaurants[r.id] = r
+        suits = [m.id for m in party.members if blocked(d, party.limits(m.id)) is None]
+        for m in suits:
+            choices.setdefault(r.id, {}).setdefault(m, []).append(_match(d, travel[r.id]))
+        if not suits:
+            unsafe.append(d)
+    found = []
+    for rid, by_member in choices.items():
+        if len(by_member) < len(party.members):
+            continue
+        r = restaurants[rid]
+        found.append(RestaurantMatch(
+            restaurant_id=r.id, name=r.name, cuisine=r.cuisine, rating=r.rating,
+            dishes=matches[rid].dishes if rid in matches else [],
+            for_members=[MemberChoices(
+                member_id=m.id, name=m.name, choices=len(by_member[m.id]),
+                dishes=sorted(by_member[m.id], key=order)[:DISHES_PER_RESTAURANT]) for m in party.members]))
+    return sorted(found, key=lambda m: (-min(c.choices for c in m.for_members), -m.rating)), unsafe
+
+
+async def menu(user_id: int, restaurant_id: str, member_id: int | None = None) -> MenuResult:
+    """Every dish, marked for this user, or for one member of their group."""
     async with Session() as s:
         profile = await s.get_one(Profile, user_id)
         restaurant = await s.get(Restaurant, restaurant_id)
@@ -150,14 +187,17 @@ async def menu(user_id: int, restaurant_id: str) -> MenuResult:
             return MenuResult(ok=False, code="NOT_FOUND", message="No restaurant has that ID.")
         dishes = (await s.scalars(
             select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id))).all()
+        party = await _party(s, profile)
 
-    limits, travel = Limits.of(profile), travel_minutes(profile, restaurant)
+    limits, travel = party.limits(member_id), travel_minutes(profile, restaurant)
     rows = []
     for dish in dishes:
         reason = refusal(dish, restaurant, profile, limits)
         rows.append(MenuDish(
             **_match(dish, travel).model_dump(), veg_type=dish.veg_type, jain_friendly=dish.jain_friendly,
-            allergens=dish.allergens, allowed=reason is None, blocked_reason=reason and reason[1]))
+            allergens=dish.allergens, allowed=reason is None, blocked_reason=reason and reason[1],
+            allowed_for=[m.name for m in party.members if blocked(dish, party.limits(m.id)) is None]
+            if party.members else None))
     return MenuResult(restaurant_id=restaurant.id, restaurant_name=restaurant.name,
                       is_open=restaurant.is_open, dishes=rows,
                       message=f"{sum(r.allowed for r in rows)} of {len(rows)} dishes can be ordered.")

@@ -89,7 +89,8 @@ async def search_restaurants(
     limit: Annotated[int, Field(description="Number of restaurants, 1 to 20")] = 5,
 ) -> Annotated[CallToolResult, SearchResult]:
     """Find open restaurants in the user's city, each with up to 3 dishes that are safe for them.
-    If nothing fits, the result suggests the closest real dishes."""
+    If nothing fits, the result suggests the closest real dishes. In a group order, finds restaurants
+    where every member has a safe dish."""
     return await _run(
         SearchResult, search.search, "search_restaurants", query=query, cuisine=cuisine, veg_only=veg_only,
         max_price=max_price, min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice,
@@ -111,16 +112,19 @@ async def add_to_cart(
         description="add increases the quantity. set makes it exact, so use set for \"make it two\"")] = "add",
     replace_cart: Annotated[bool, Field(
         description="Empty a cart from another restaurant first. Ask the user before using this")] = False,
+    member_id: Annotated[int | None, Field(description=(
+        "Group orders only: whose dish this is, from view_cart's members. "
+        "Leave out for a shared dish, which must be safe for everyone"))] = None,
 ) -> Annotated[CallToolResult, CartResult]:
     """Add a dish to the cart, change its quantity, or remove it. Refuses dishes that break the
     user's diet or allergies; there is no override."""
     return await _run(CartResult, cart.add, "add_to_cart", dish_id=dish_id, quantity=quantity, mode=mode,
-                      replace_cart=replace_cart)
+                      replace_cart=replace_cart, member_id=member_id)
 
 
 @mcp.tool()
 async def view_cart() -> Annotated[CallToolResult, CartResult]:
-    """Show the cart: dishes, total and delivery time."""
+    """Show the cart: dishes, total and delivery time. In a group order, also who is in the group."""
     return await _run(CartResult, cart.view, "view_cart")
 
 

@@ -13,6 +13,7 @@ from app import config
 from app.db.models import Order, Preview, Profile, Restaurant
 from app.db.session import Session
 from app.services import cart as carts
+from app.services.party import load_party
 from app.services.results import OrderResult
 
 
@@ -37,7 +38,7 @@ async def place(user_id: int, confirmation_id: str = "", address: str = "") -> O
         if not rows:
             return OrderResult(ok=False, code="CART_EMPTY", message="Add a dish to the cart first.")
         profile = await s.get_one(Profile, user_id)
-        shown = carts.contents(profile, await s.get_one(Restaurant, cart.restaurant_id), rows)
+        shown = carts.contents(await load_party(s, profile, cart.group_id), await s.get_one(Restaurant, cart.restaurant_id), rows)
         snapshot = {"restaurant_name": shown["restaurant_name"], "acknowledged": [],
                     "items": [i.model_dump() for i in shown["items"]]}
         numbers = dict(total=shown["total"], eta_minutes=shown["eta_minutes"], snapshot=snapshot, user_id=user_id)

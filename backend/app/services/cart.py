@@ -5,8 +5,9 @@ from sqlalchemy.dialects.postgresql import insert
 from app.db.models import Cart, CartItem, Dish, Profile, Restaurant
 from app.db.session import Session
 from app.services.geo import travel_minutes
+from app.services.party import Party, load_party
 from app.services.results import CartLine, CartResult
-from app.services.safety import Limits, refusal
+from app.services.safety import refusal
 
 MAX_QUANTITY = 50
 
@@ -28,24 +29,27 @@ async def lines(s, cart_id: int) -> list[tuple[CartItem, Dish]]:
     return [tuple(r) for r in rows]
 
 
-def contents(profile, restaurant, rows) -> dict:
+def contents(party: Party, restaurant, rows) -> dict:
     """The fields shared by cart and preview results."""
+    members = {"members": party.shown()} if party.members else {}
     if not rows:
-        return {}
-    return dict(
+        return members
+    return members | dict(
         restaurant_id=restaurant.id, restaurant_name=restaurant.name,
         items=[CartLine(dish_id=d.id, name=d.name, quantity=i.quantity, price=d.price,
-                        line_total=d.price * i.quantity) for i, d in rows],
+                        line_total=d.price * i.quantity, member_id=i.member_id,
+                        member_name=party.name(i.member_id)) for i, d in rows],
         total=sum(d.price * i.quantity for i, d in rows),
-        eta_minutes=max(d.prep_minutes for _, d in rows) + travel_minutes(profile, restaurant),
+        eta_minutes=max(d.prep_minutes for _, d in rows) + travel_minutes(party.profile, restaurant),
     )
 
 
 async def _show(s, cart: Cart | None, profile, message: str = "", **refused) -> CartResult:
     rows = await lines(s, cart.id) if cart else []
     restaurant = await s.get(Restaurant, rows[0][1].restaurant_id) if rows else None
+    party = await load_party(s, profile, cart.group_id if cart else None)
     return CartResult(message=message or ("" if rows else "The cart is empty."),
-                      **contents(profile, restaurant, rows), **refused)
+                      **contents(party, restaurant, rows), **refused)
 
 
 async def view(user_id: int) -> CartResult:
@@ -55,8 +59,11 @@ async def view(user_id: int) -> CartResult:
 
 
 async def add(user_id: int, dish_id: str, quantity: int = 1, mode: str = "add",
-              replace_cart: bool = False) -> CartResult:
-    """mode="add" increases the quantity, mode="set" makes it exact, and set to 0 removes the dish."""
+              replace_cart: bool = False, member_id: int | None = None) -> CartResult:
+    """mode="add" increases the quantity, mode="set" makes it exact, and set to 0 removes the dish.
+
+    In a group order, member_id says whose dish it is. Without it the dish is shared.
+    """
     if mode not in ("add", "set") or not (0 if mode == "set" else 1) <= quantity <= MAX_QUANTITY:
         return CartResult(ok=False, code="INVALID_INPUT", message=(
             f'mode must be "add" (quantity 1 to {MAX_QUANTITY}) or "set" (quantity 0 to {MAX_QUANTITY}).'))
@@ -68,11 +75,16 @@ async def add(user_id: int, dish_id: str, quantity: int = 1, mode: str = "add",
         async def refuse(code: str, message: str) -> CartResult:
             return await _show(s, cart, profile, message, ok=False, code=code)
 
+        party = await load_party(s, profile, cart.group_id)
+        if member_id is not None and party.name(member_id) is None:
+            return await refuse("NOT_FOUND", "No one in this order has that member_id. Leave it out if this "
+                                             "isn't a group order.")
         dish = await s.get(Dish, dish_id)
         if dish is None:
             return await refuse("NOT_FOUND", "No dish has that ID.")
         item = await s.scalar(
-            select(CartItem).where(CartItem.cart_id == cart.id, CartItem.dish_id == dish_id))
+            select(CartItem).where(CartItem.cart_id == cart.id, CartItem.dish_id == dish_id,
+                                   CartItem.member_id.is_not_distinct_from(member_id)))
 
         if quantity == 0:  # removing is always allowed, even if the dish is now unsafe
             if item:
@@ -83,7 +95,7 @@ async def add(user_id: int, dish_id: str, quantity: int = 1, mode: str = "add",
             return await _show(s, cart, profile, f"{dish.name} is not in the cart now.")
 
         restaurant = await s.get_one(Restaurant, dish.restaurant_id)
-        if reason := refusal(dish, restaurant, profile, Limits.of(profile)):
+        if reason := refusal(dish, restaurant, profile, party.limits(member_id)):
             return await refuse(*reason)
         if cart.restaurant_id not in (None, restaurant.id):
             if not replace_cart:
@@ -98,7 +110,7 @@ async def add(user_id: int, dish_id: str, quantity: int = 1, mode: str = "add",
         if item:
             item.quantity = new
         else:
-            s.add(CartItem(cart_id=cart.id, dish_id=dish_id, quantity=new))
+            s.add(CartItem(cart_id=cart.id, dish_id=dish_id, quantity=new, member_id=member_id))
         cart.restaurant_id = restaurant.id
         await s.flush()
         return await _show(s, cart, profile, f"The cart has {new} x {dish.name}.")

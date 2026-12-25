@@ -7,6 +7,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.api.breakit import router as break_router
 from app.api.chat import router as chat_router
+from app.api.groups import router as group_router
 from app.api.routes import router
 from app.mcp_server.server import mcp, mcp_app
 from app.services import is_bad_value
@@ -22,6 +23,7 @@ app = FastAPI(title="Twiggy", lifespan=lifespan)
 app.include_router(router)
 app.include_router(chat_router)
 app.include_router(break_router)
+app.include_router(group_router)
 
 
 @app.exception_handler(DBAPIError)

@@ -194,6 +194,19 @@ async def cancelling(base):
             assert (await a.call("cancel_order", order_id=order))["code"] == code
 
 
+@case(18, "Group: guest adds a dish unsafe for them")
+async def unsafe_guest(base):
+    from app.services import groups
+    dish = find(where=lambda d: "peanut" in d["allergens"])["id"]
+    async with shopper(base) as host:
+        code = (await groups.start(await token_user(host.token))).share_code
+        guest, _ = await groups.join(code, "Ravi", "nonveg", ["peanut"])
+        assert (await groups.guest_add(guest, dish)).code == "ALLERGEN_BLOCKED"
+        member = next(m for m in (await host.call("view_cart"))["members"] if m["name"] == "Ravi")
+        await add(host, dish, "ALLERGEN_BLOCKED", member_id=member["member_id"])
+        assert await cart_rows(host) == {}
+
+
 # --- cases for Genie, which need a real model ---
 
 async def genie(base: str, **profile) -> Genie:

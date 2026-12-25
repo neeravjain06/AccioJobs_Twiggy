@@ -1,8 +1,6 @@
 import asyncio
 import os
 import socket
-import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -17,33 +15,32 @@ config.DATABASE_URL = url
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text, update
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy.pool import NullPool
 
 from app.db import session
 from app.db.models import Dish, Profile, Restaurant, User
-
-# Each test has its own event loop, and a pooled connection can't move between loops.
-session.engine = create_async_engine(url, poolclass=NullPool)
-session.Session.configure(bind=session.engine)
 
 from evals.common import DISHES, RESTAURANTS, find, named  # noqa: F401 (used by the tests)
 from scripts.seed import seed
 
 
-@pytest.fixture
+# One event loop for the whole run, so that tests and the server share a connection pool.
+@pytest.fixture(scope="session")
 def anyio_backend():
     return "asyncio"
 
 
 @pytest.fixture(scope="session", autouse=True)
-def database():
-    command.upgrade(Config(str(Path(__file__).parents[1] / "alembic.ini")), "head")
-    asyncio.run(seed())
+async def database(anyio_backend):
+    config_file = str(Path(__file__).parents[1] / "alembic.ini")
+    await asyncio.to_thread(command.upgrade, Config(config_file), "head")
+    await session.engine.dispose()  # migrations ran in their own loop
+    await seed()
+    yield
+    await session.engine.dispose()
 
 
 @pytest.fixture(scope="session")
-def server(database):
+async def server(database):
     """The real app on a real port, for tests that need MCP over HTTP."""
     import uvicorn
 
@@ -53,14 +50,13 @@ def server(database):
     config.MCP_URL = f"http://127.0.0.1:{port}/mcp"
     from app.main import app
     running = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
-    thread = threading.Thread(target=running.run, daemon=True)
-    thread.start()
+    task = asyncio.create_task(running.serve())
     while not running.started:
-        assert thread.is_alive(), "the server did not start"
-        time.sleep(0.02)
+        assert not task.done(), "the server did not start"
+        await asyncio.sleep(0.02)
     yield f"http://127.0.0.1:{port}"
     running.should_exit = True
-    thread.join()
+    await task
 
 
 @pytest.fixture(autouse=True)

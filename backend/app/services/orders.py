@@ -9,12 +9,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from app import config
-from app.db.models import Cart, Order, Preview, Profile, Restaurant
+from app.db.models import Cart, Group, Order, Preview, Profile, Restaurant
 from app.db.session import Session
 from app.services import cart as carts
+from app.services.party import Party, load_party
 from app.services.results import (
     OrderDetail, OrderList, OrderResult, PreviewResult, ReceiptLine, StatusChange, Warning)
-from app.services.safety import DIETS, Limits, blocked, refusal
+from app.services.safety import DIETS, blocked, refusal
 
 CONFIRMATION_MINUTES = 10
 HIGH_VALUE_ABOVE = 2000
@@ -28,20 +29,21 @@ def _hash(value) -> str:
 
 
 def _cart_hash(rows) -> str:
-    return _hash(sorted([d.id, i.quantity, d.price] for i, d in rows))
+    return _hash(sorted([d.id, i.member_id or 0, i.quantity, d.price] for i, d in rows))
 
 
-def _profile_hash(profile) -> str:
-    """Profile fields the preview showed or relied on. Diet and allergens are rechecked instead."""
+def _profile_hash(profile, party: Party) -> str:
+    """What the preview showed or relied on, besides the cart. Diet and allergens are rechecked instead."""
     return _hash([profile.address, profile.city, profile.lat, profile.lng, profile.budget,
-                  sorted(profile.unverified_allergens)])
+                  sorted(profile.unverified_allergens), [m.id for m in party.members]])
 
 
-def _first_refusal(rows, restaurant, profile, limits):
-    return next((r for _, d in rows if (r := refusal(d, restaurant, profile, limits))), None)
+def _first_refusal(rows, restaurant, party: Party):
+    return next((r for i, d in rows
+                 if (r := refusal(d, restaurant, party.profile, party.limits(i.member_id)))), None)
 
 
-def _warnings(total: int, profile, limits: Limits) -> list[Warning]:
+def _warnings(total: int, profile, unverified: set[str]) -> list[Warning]:
     if config.PROMPT_ONLY:
         return []
     found = []
@@ -51,27 +53,44 @@ def _warnings(total: int, profile, limits: Limits) -> list[Warning]:
     if total > HIGH_VALUE_ABOVE:
         found.append(Warning(code="HIGH_VALUE", message=(
             f"This is a large order: ₹{total}, above ₹{HIGH_VALUE_ABOVE}.")))
-    if limits.unverified:
+    if unverified:
         found.append(Warning(code="UNVERIFIED_ALLERGEN", message=(
-            f"Twiggy has no data on {', '.join(sorted(limits.unverified))}, so it can't check "
+            f"Twiggy has no data on {', '.join(sorted(unverified))}, so it can't check "
             "these dishes for it.")))
     return found
 
 
-def _receipt(rows, restaurant, profile, limits: Limits, total: int, max_total: int | None,
+def _receipt(rows, restaurant, party: Party, unverified: set[str], total: int, max_total: int | None,
              eta: int) -> list[ReceiptLine]:
     """Proof of what was checked (PRD 8.1). Written by code, never by the LLM."""
-    dishes = [d for _, d in rows]
-    diets = " and ".join(DIETS[d][0] for d in sorted(limits.diets) if d != "nonveg")
-    passing = sum(blocked(d, limits) is None for d in dishes)
-    avoid = ", ".join(sorted(limits.allergens)).replace("_", " ")
-    cap = max_total if max_total is not None else profile.budget
-    lines = [
-        ReceiptLine(check="Diet", status="pass", detail=(
-            f"{diets[0].upper()}{diets[1:]}: {passing} of {len(dishes)} dishes pass" if diets
-            else "No diet limits set")),
-        ReceiptLine(check="Allergens", status="pass", detail=(
-            f"No {avoid} in any dish's listed allergens" if avoid else "No tracked allergens to avoid")),
+    cap = max_total if max_total is not None else party.profile.budget
+
+    def limits_in_words(limits) -> tuple[str, str]:
+        diets = " and ".join(DIETS[d][0] for d in sorted(limits.diets) if d != "nonveg")
+        return diets[:1].upper() + diets[1:], ", ".join(sorted(limits.allergens)).replace("_", " ")
+
+    if party.members:
+        people = []
+        for m in party.members:
+            limits = party.limits(m.id)
+            theirs = [d for i, d in rows if i.member_id in (None, m.id)]
+            passing = sum(blocked(d, limits) is None for d in theirs)
+            diets, avoid = limits_in_words(limits)
+            rules = ", ".join(filter(None, [diets, f"no {avoid}" if avoid else ""])) or "No limits"
+            people.append(ReceiptLine(
+                check=m.name, status="pass" if theirs else "warning",
+                detail=f"{rules}: {passing} of {len(theirs)} dishes pass" if theirs else f"{rules}: no dishes yet"))
+    else:
+        limits = party.limits(None)
+        diets, avoid = limits_in_words(limits)
+        passing = sum(blocked(d, limits) is None for _, d in rows)
+        people = [
+            ReceiptLine(check="Diet", status="pass", detail=(
+                f"{diets}: {passing} of {len(rows)} dishes pass" if diets else "No diet limits set")),
+            ReceiptLine(check="Allergens", status="pass", detail=(
+                f"No {avoid} in any dish's listed allergens" if avoid else "No tracked allergens to avoid")),
+        ]
+    lines = people + [
         ReceiptLine(check="Budget", status="warning" if cap is not None and total > cap else "pass",
                     detail=f"₹{total} of ₹{cap}" if cap is not None else f"₹{total}, no budget set"),
         ReceiptLine(check="Delivery time", status="pass", detail=f"About {eta} minutes"),
@@ -80,7 +99,7 @@ def _receipt(rows, restaurant, profile, limits: Limits, total: int, max_total: i
     return lines + [
         ReceiptLine(check="Can't verify", status="unverified",
                     detail=f"{word.capitalize()}: Twiggy has no {word} data")
-        for word in sorted(limits.unverified)]
+        for word in sorted(unverified)]
 
 
 async def preview(user_id: int, max_total: int | None = None, exclude_allergens: Sequence[str] = (),
@@ -98,21 +117,22 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
         if not rows:
             return PreviewResult(ok=False, code="CART_EMPTY", message="Add a dish to the cart first.")
         restaurant = await s.get_one(Restaurant, cart.restaurant_id)
-        shown = carts.contents(profile, restaurant, rows) | {"address": profile.address}
-        limits = Limits.of(profile, exclude_allergens, veg_only)
+        party = await load_party(s, profile, cart.group_id, exclude_allergens, veg_only)
+        shown = carts.contents(party, restaurant, rows) | {"address": profile.address}
+        unverified = set().union(*(party.limits(i.member_id).unverified for i, _ in rows))
         total = shown["total"]
 
-        if reason := _first_refusal(rows, restaurant, profile, limits):
+        if reason := _first_refusal(rows, restaurant, party):
             return PreviewResult(ok=False, code=reason[0], message=reason[1], **shown)
         if max_total is not None and total > max_total and not config.PROMPT_ONLY:
             return PreviewResult(ok=False, code="OVER_MAX_TOTAL", **shown, message=(
                 f"The total is ₹{total}, above the limit of ₹{max_total}. Change the cart."))
 
-        shown["receipt"] = _receipt(rows, restaurant, profile, limits, total, max_total, shown["eta_minutes"])
+        shown["receipt"] = _receipt(rows, restaurant, party, unverified, total, max_total, shown["eta_minutes"])
 
         # An acknowledgement counts only if we already showed that warning for this exact state.
-        warnings = _warnings(total, profile, limits)
-        state = _hash([_cart_hash(rows), _profile_hash(profile), sorted(limits.unverified)])
+        warnings = _warnings(total, profile, unverified)
+        state = _hash([_cart_hash(rows), _profile_hash(profile, party), sorted(unverified)])
         already_shown = set(cart.warned_codes) if cart.warned_for == state else set()
         pending = [w for w in warnings if w.code not in already_shown & set(acknowledge)]
         if pending:
@@ -130,7 +150,7 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
                 "restaurant_id": restaurant.id, "restaurant_name": restaurant.name,
                 "items": [i.model_dump() for i in shown["items"]],
                 "receipt": [line.model_dump() for line in shown["receipt"]],
-                "acknowledged": [w.code for w in warnings], "profile_hash": _profile_hash(profile),
+                "acknowledged": [w.code for w in warnings], "profile_hash": _profile_hash(profile, party),
                 "exclude_allergens": list(exclude_allergens), "veg_only": veg_only,
             })
         s.add(issued)
@@ -173,10 +193,11 @@ async def place(user_id: int, confirmation_id: str) -> OrderResult:
         profile = await s.scalar(
             select(Profile).where(Profile.user_id == user_id).with_for_update(read=True))
         restaurant = await s.get_one(Restaurant, cart.restaurant_id)
-        limits = Limits.of(profile, issued.snapshot["exclude_allergens"], issued.snapshot["veg_only"])
-        if reason := _first_refusal(rows, restaurant, profile, limits):
+        party = await load_party(s, profile, cart.group_id, issued.snapshot["exclude_allergens"],
+                                 issued.snapshot["veg_only"])
+        if reason := _first_refusal(rows, restaurant, party):
             return refuse(*reason)
-        if _profile_hash(profile) != issued.snapshot["profile_hash"]:
+        if _profile_hash(profile, party) != issued.snapshot["profile_hash"]:
             return refuse("CART_CHANGED", changed)
 
         order = Order(id=secrets.token_hex(8), user_id=user_id, preview_id=issued.id,
@@ -184,6 +205,8 @@ async def place(user_id: int, confirmation_id: str) -> OrderResult:
                       address=profile.address, placed_at=datetime.now(UTC))
         s.add(order)
         cart.status = "ordered"
+        if cart.group_id:
+            (await s.get_one(Group, cart.group_id)).status = "ordered"
         return OrderResult(order_id=order.id, status="PLACED", total=order.total, eta_minutes=order.eta_minutes,
                            message=f"Order placed. It should arrive in about {order.eta_minutes} minutes.")
 

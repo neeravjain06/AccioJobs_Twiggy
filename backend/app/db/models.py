@@ -88,6 +88,7 @@ class Cart(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
     status: Mapped[str] = mapped_column(server_default="active")
+    group_id: Mapped[str | None] = mapped_column(ForeignKey("groups.id"))
     # Warnings already shown for one exact state of this cart. An acknowledgement
     # only counts if its warning is in here.
     warned_for: Mapped[str | None]
@@ -105,8 +106,11 @@ class CartItem(Base):
     cart_id: Mapped[int] = mapped_column(ForeignKey("carts.id"))
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"))
     quantity: Mapped[int]
+    # Whose dish it is, in a group order. Empty means shared, so it must suit everyone.
+    member_id: Mapped[int | None] = mapped_column(ForeignKey("group_members.id"))
     __table_args__ = (
-        Index("one_row_per_dish", "cart_id", "dish_id", unique=True),
+        Index("one_row_per_dish", "cart_id", "dish_id", "member_id", unique=True,
+              postgresql_nulls_not_distinct=True),
         CheckConstraint("quantity BETWEEN 1 AND 50", name="item_quantity"),
     )
 
@@ -166,3 +170,29 @@ class ToolCall(Base):
     code: Mapped[str]
     latency_ms: Mapped[int]
     chat_session_id: Mapped[str | None] = mapped_column(ForeignKey("chat_sessions.id"))
+
+
+class Group(Base):
+    __tablename__ = "groups"
+    id: Mapped[str] = mapped_column(primary_key=True)  # also the secret part of the share link
+    host_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(server_default="active")
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)  # guests can't join or change dishes after this
+    __table_args__ = (
+        CheckConstraint("status IN ('active','ordered','ended')", name="group_status"),
+        Index("one_active_group_per_host", "host_user_id", unique=True,
+              postgresql_where=text("status = 'active'")),
+    )
+
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("groups.id"), index=True)
+    name: Mapped[str]
+    is_host: Mapped[bool] = mapped_column(server_default="false")
+    # The host's limits come from their profile, so these are only for guests.
+    diet: Mapped[str | None]
+    allergens: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    unverified_allergens: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    token_hash: Mapped[str | None] = mapped_column(unique=True)

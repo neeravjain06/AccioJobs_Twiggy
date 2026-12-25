@@ -22,12 +22,20 @@ class DishMatch(BaseModel):
     eta_minutes: int
 
 
+class MemberChoices(BaseModel):
+    member_id: int
+    name: str
+    choices: int
+    dishes: list[DishMatch]
+
+
 class RestaurantMatch(BaseModel):
     restaurant_id: str
     name: str
     cuisine: str
     rating: float
     dishes: list[DishMatch]
+    for_members: list[MemberChoices] | None = None  # group orders only
 
 
 class Suggestion(BaseModel):
@@ -49,6 +57,7 @@ class MenuDish(DishMatch):
     allergens: list[str]
     allowed: bool
     blocked_reason: str | None = None
+    allowed_for: list[str] | None = None  # group orders only: names of the people it is safe for
 
 
 class MenuResult(Result):
@@ -64,6 +73,17 @@ class CartLine(BaseModel):
     quantity: int
     price: int
     line_total: int
+    member_id: int | None = None
+    member_name: str | None = None
+
+
+class Member(BaseModel):
+    member_id: int
+    name: str
+    is_host: bool
+    diet: str
+    allergens: list[str]
+    unverified_allergens: list[str]
 
 
 class CartResult(Result):
@@ -72,6 +92,7 @@ class CartResult(Result):
     items: list[CartLine] = []
     total: int = 0
     eta_minutes: int | None = None
+    members: list[Member] | None = None  # group orders only
 
 
 class Warning(BaseModel):
@@ -130,3 +151,11 @@ class Activity(BaseModel):
 
 class ActivityList(Result):
     calls: list[Activity] = []
+
+
+class GroupResult(Result):
+    status: str | None = None
+    share_code: str | None = None  # only the host sees this
+    you: int | None = None  # the member who is looking
+    expires_at: datetime | None = None
+    cart: CartResult | None = None

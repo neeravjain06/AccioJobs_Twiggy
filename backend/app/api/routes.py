@@ -204,6 +204,7 @@ class CartChange(BaseModel):
     quantity: int = 1
     mode: str = "add"
     replace_cart: bool = False
+    member_id: int | None = None
 
 
 @router.post("/cart/items")

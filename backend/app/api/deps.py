@@ -10,6 +10,7 @@ from app.services import accounts
 COOKIE = "twiggy_session"
 LOGIN_PER_MINUTE = 20
 CHAT_PER_MINUTE = 60
+JOIN_PER_MINUTE = 20
 BREAK_PER_MINUTE = 20
 EVAL_PER_MINUTE = 600  # high enough for a full hidden-test run
 
