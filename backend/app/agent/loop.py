@@ -155,6 +155,8 @@ async def _rounds(user_id, session_id, history, gate, tools, usage) -> AsyncIter
         done = [reply]
         for call in reply["tool_calls"]:
             name, arguments = call["function"]["name"], _arguments(call)
+            if arguments is None:
+                call["function"]["arguments"] = "{}"  # some providers refuse a history with broken JSON
             shown = {k: v for k, v in (arguments or {}).items() if k != "confirmation_id"}
             yield {"type": "tool", "id": call["id"], "name": name, "arguments": shown}
             result = await _use(user_id, session_id, gate, tools, name, arguments)

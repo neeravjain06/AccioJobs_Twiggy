@@ -74,7 +74,7 @@ def _asked_wait(header: str | None, detail: str, usual: float) -> float:
 
 
 async def _read(response) -> AsyncIterator[dict]:
-    text, calls, usage, finished, last, other = "", {}, {}, False, "", []
+    text, calls, current, usage, finished, last, other = "", [], {}, {}, False, "", []
     async for line in response.aiter_lines():
         last = line or last
         if not line.startswith("data:"):
@@ -96,7 +96,12 @@ async def _read(response) -> AsyncIterator[dict]:
                 text += delta["content"]
                 yield {"text": delta["content"]}
             for position, piece in enumerate(delta.get("tool_calls") or []):
-                call = calls.setdefault(piece.get("index", position), {"id": "", "name": "", "arguments": ""})
+                index = piece.get("index", position)
+                # A new ID means a new call, even under a used number: Gemini numbers them all 0.
+                if index not in current or piece.get("id") and current[index]["id"] not in ("", piece["id"]):
+                    current[index] = {"id": "", "name": "", "arguments": ""}
+                    calls.append(current[index])
+                call = current[index]
                 function = piece.get("function") or {}
                 call["id"] = piece.get("id") or call["id"]
                 call["name"] = function.get("name") or call["name"]
@@ -114,5 +119,5 @@ async def _read(response) -> AsyncIterator[dict]:
         message["tool_calls"] = [
             {"id": c["id"] or f"call_{i}", "type": "function",
              "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}, **c.get("extra", {})}
-            for i, c in sorted(calls.items())]
+            for i, c in enumerate(calls)]
     yield {"message": message, "usage": usage}

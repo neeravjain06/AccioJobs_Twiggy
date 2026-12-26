@@ -145,8 +145,9 @@ async def test_an_error_after_ordering_does_not_deny_the_order(server, monkeypat
 async def test_bad_calls_from_the_model_are_survived(server, monkeypatch):
     user = await make_user()
     chat = await loop.open_chat(user)
-    Script(monkeypatch, [("add_to_cart", "{not json"), ("add_to_cart", {"quantity": 1}), ("no_such_tool", {})], "Hm")
+    script = Script(monkeypatch, [("add_to_cart", "{not json"), ("add_to_cart", {"quantity": 1}), ("no_such_tool", {})], "Hm")
     events = await say(user, chat, "a dosa")
+    assert "{not json" not in str(script.seen[-1])  # sent back, it makes Gemini refuse the whole chat
     assert [c for _, c in codes(events)] == ["INVALID_INPUT"] * 3 and events[-2]["text"] == "Hm"
 
 
@@ -254,6 +255,19 @@ async def test_a_tool_call_keeps_the_signature_its_provider_sent(monkeypatch):
     assert "extra_content" not in second
 
 
+async def test_two_tool_calls_sent_under_one_number_stay_apart(monkeypatch):
+    """Gemini streams each call separately and may number them all 0. They were once glued together."""
+    def chunk(id, arguments, **more):
+        return {"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": id, "function": {"name": "search_restaurants", "arguments": arguments}}]}, **more}]}
+    body = sse(chunk("a", '{"query": "x"}'), chunk("b", '{"query"'),
+               {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": ': "y"}'}}]}}]},
+               {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+    monkeypatch.setattr(llm, "transport", httpx2.MockTransport(lambda _: httpx2.Response(200, content=body)))
+    out = [e async for e in llm.stream([{"role": "user", "content": "hi"}], [])]
+    assert [c["function"]["arguments"] for c in out[-1]["message"]["tool_calls"]] == ['{"query": "x"}', '{"query": "y"}']
+
+
 async def test_adapter_waits_as_long_as_a_busy_provider_asks(monkeypatch):
     ok = (200, sse({"choices": [{"delta": {"content": "hi"}, "finish_reason": "stop"}]}))
     answers(monkeypatch, (429, '{"retryDelay": "34s"}'), (429, "busy"), (429, '{"retryDelay": "900s"}'), ok)
@@ -314,3 +328,15 @@ async def test_an_unclear_yes_can_be_followed_by_a_clear_one(server, monkeypatch
     blocked = next(e for e in events if e["type"] == "result")["result"]["message"]
     assert "Nothing was ordered" in blocked and "preview_order" in blocked
     assert codes(await say(user, chat, "yes")) == [("place_order", "OK")]
+
+
+@pytest.mark.parametrize("unclear, then_yes", [("haan do", "OK"), ("yes?", "OK"), ("no", "BLOCKED_BY_GENIE"),
+                                               ("no, not ok", "BLOCKED_BY_GENIE"), ("don’t, ok?", "BLOCKED_BY_GENIE"), ("hmm", "BLOCKED_BY_GENIE")])
+async def test_asking_again_without_a_new_preview(server, monkeypatch, unclear, then_yes):
+    """After an unclear yes the same preview still stands. After a no, or anything else, it does not."""
+    user = await make_user()
+    chat = await loop.open_chat(user)
+    Script(monkeypatch, ADD, PREVIEW, "OK?", place, "Nothing is ordered yet. OK?", place, "Done")
+    await say(user, chat, "a dosa")
+    assert codes(await say(user, chat, unclear)) == [("place_order", "BLOCKED_BY_GENIE")]
+    assert codes(await say(user, chat, "yes")) == [("place_order", then_yes)]

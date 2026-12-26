@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from app import config
 
 YES = set("yes yeah yep yup sure ok okay confirm confirmed haan haa han haanji हाँ हां".split())
+NO = set("no not nope nahi nahin mat cancel stop wait नहीं मत".split())
 YES_PHRASES = {"doit", "goahead", "placeit", "placetheorder", "placeorder", "orderit", "kardo",
                "kardijiye", "orderkardo", "theekhai", "thikhai", "करदो", "ठीकहै", "जीहाँ", "जीहां"}
 # Words that may come with a yes without changing it. "do" is left out: in Hinglish it means two.
@@ -27,6 +28,12 @@ def is_clear_yes(message: str) -> bool:
     return any(w in YES for w in words) and all(w in YES | HARMLESS for w in words)
 
 
+def is_unclear_yes(message: str) -> bool:
+    """"yes?" or "haan do": worth asking again about the same preview. A no is not."""
+    words = set(re.findall(r"[\w\u0900-\u097F]+", message.lower().replace("’", "'").replace("n't", " not")))
+    return not is_clear_yes(message) and bool(words & YES) and not words & NO
+
+
 @dataclass
 class Gate:
     """What this turn may confirm. `pending` is what the user was shown before this message."""
@@ -45,9 +52,13 @@ class Gate:
             return None
         if tool == "place_order":
             if arguments.get("confirmation_id") != self.agreed.get("confirmation_id", object()):
+                just_shown = self.next_pending is not None
+                if not just_shown and is_unclear_yes(self.message) and self.pending and (
+                        self.pending.get("confirmation_id") == arguments.get("confirmation_id")):
+                    self.next_pending = self.pending  # the user is about to be asked about it again
                 return ("Blocked. Nothing was ordered: the user has not clearly said yes to this preview. Tell them "
                         "nothing is ordered yet, "
-                        + ("" if self.next_pending else "call preview_order again to show it, ")
+                        + ("" if just_shown else "call preview_order again to show it, ")
                         + "ask them to confirm, and end your turn.")
         if tool == "preview_order" and arguments.get("acknowledge"):
             if not set(arguments["acknowledge"]) <= set(self.agreed.get("codes", ())):
