@@ -232,7 +232,7 @@ async def test_adapter_joins_streamed_pieces(monkeypatch):
 @pytest.mark.parametrize("responses", [
     [(500, "")] * 4, [(401, "bad key")],
     [(200, sse({"choices": [{"delta": {"content": "half"}}]}, done=False))],
-    [(200, sse({"error": {"message": "overloaded"}}))],
+    [(200, sse({"error": {"message": "overloaded"}}))] * 4,
 ])
 async def test_adapter_failures_are_one_kind_of_error(monkeypatch, responses):
     answers(monkeypatch, *responses)
@@ -269,5 +269,22 @@ async def test_adapter_waits_as_long_as_a_busy_provider_asks(monkeypatch):
 async def test_adapter_stops_at_once_when_the_daily_limit_is_used_up(monkeypatch):
     sent = answers(monkeypatch, (429, '{"quotaId": "GenerateRequestsPerDayPerProject-FreeTier"}'))
     with pytest.raises(llm.LLMError, match="today"):
+        [e async for e in llm.stream([], [])]
+    assert len(sent) == 1
+
+
+async def test_adapter_retries_a_cut_off_reply_only_if_nothing_was_shown(monkeypatch):
+    async def no_sleep(_):
+        pass
+    monkeypatch.setattr(llm.asyncio, "sleep", no_sleep)
+    half_call = sse({"choices": [{"delta": {"tool_calls": [
+        {"index": 0, "id": "a", "function": {"name": "view_cart", "arguments": "{"}}]}}]})
+    ok = sse({"choices": [{"delta": {"content": "hi"}, "finish_reason": "stop"}]})
+    sent = answers(monkeypatch, (200, half_call), (200, ok))
+    out = [e async for e in llm.stream([], [])]
+    assert len(sent) == 2 and out[-1]["message"] == {"role": "assistant", "content": "hi"}
+
+    sent = answers(monkeypatch, (200, sse({"choices": [{"delta": {"content": "Your or"}}]})), (200, ok))
+    with pytest.raises(llm.LLMError, match="cut off"):
         [e async for e in llm.stream([], [])]
     assert len(sent) == 1

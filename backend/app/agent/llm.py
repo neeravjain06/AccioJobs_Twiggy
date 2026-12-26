@@ -17,6 +17,10 @@ class LLMError(Exception):
     pass
 
 
+class Interrupted(LLMError):
+    """The reply stopped partway."""
+
+
 async def stream(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
     """Yield {"text": piece} as the reply arrives, then one {"message": ..., "usage": ...}."""
     if not (config.LLM_BASE_URL and config.LLM_MODEL):
@@ -48,6 +52,10 @@ async def stream(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]
                             started = True
                             yield event
                         return
+            except Interrupted as error:
+                if started:
+                    raise
+                problem = str(error)
             except httpx2.HTTPError as error:
                 problem = f"The model could not be reached ({type(error).__name__}: {error})."
                 if started:  # part of the reply is already on screen, so don't start again
@@ -73,7 +81,7 @@ async def _read(response) -> AsyncIterator[dict]:
         except ValueError as error:
             raise LLMError("The model sent a reply that could not be read.") from error
         if chunk.get("error"):
-            raise LLMError(f"The model stopped: {str(chunk['error'])[:300]}")
+            raise Interrupted(f"The model stopped: {str(chunk['error'])[:300]}")
         usage = chunk.get("usage") or usage
         for choice in chunk.get("choices") or []:
             finished = finished or bool(choice.get("finish_reason"))
@@ -90,7 +98,7 @@ async def _read(response) -> AsyncIterator[dict]:
                 if piece.get("extra_content"):  # Gemini's thought signature, which it needs back
                     call["extra"] = {"extra_content": piece["extra_content"]}
     if not finished:
-        raise LLMError("The model's reply was cut off.")
+        raise Interrupted("The model's reply was cut off.")
     message = {"role": "assistant", "content": text or None}
     if calls:
         message["tool_calls"] = [
