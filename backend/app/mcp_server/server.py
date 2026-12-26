@@ -70,6 +70,9 @@ async def _run(model: type[Result], service, tool: str, **arguments) -> CallTool
 Allergens = Annotated[list[str] | None, Field(description=(
     'Things to avoid that the user mentioned in this chat, such as ["soy"]. '
     "The allergies in their profile always apply too."))]
+VegOnly = Annotated[bool, Field(description=(
+    "Only if the user asked for vegetarian in this chat. The diet in their profile always applies without it. "
+    "In a group order it limits everyone's dishes"))]
 
 
 @mcp.tool()
@@ -78,7 +81,7 @@ async def search_restaurants(
                                 "restaurant name. Leave out words like spicy or cheap; use the filters.")] = "",
     cuisine: Annotated[str, Field(description="South Indian, North Indian, Chinese, Biryani, Street Food, "
                                   "Healthy, Seafood or Desserts")] = "",
-    veg_only: bool = False,
+    veg_only: VegOnly = False,
     max_price: Annotated[int | None, Field(description="Highest price of one dish, in rupees")] = None,
     min_rating: Annotated[float | None, Field(description="Lowest restaurant rating, 0 to 5")] = None,
     max_eta_minutes: Annotated[int | None, Field(description="Longest delivery time, in minutes")] = None,
@@ -133,7 +136,7 @@ async def preview_order(
     max_total: Annotated[int | None, Field(
         description="The most the user said they want to pay in total, in rupees")] = None,
     exclude_allergens: Allergens = None,
-    veg_only: bool = False,
+    veg_only: VegOnly = False,
     acknowledge: Annotated[list[Literal["OVER_BUDGET", "HIGH_VALUE", "UNVERIFIED_ALLERGEN"]] | None, Field(
         description="Warning codes from an earlier preview that the user has agreed to")] = None,
 ) -> Annotated[CallToolResult, PreviewResult]:

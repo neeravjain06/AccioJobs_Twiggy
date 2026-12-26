@@ -124,7 +124,13 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
         total = shown["total"]
 
         if reason := _first_refusal(rows, restaurant, party):
-            return PreviewResult(ok=False, code=reason[0], message=reason[1], **shown)
+            message = reason[1]
+            if veg_only and not _first_refusal(
+                    rows, restaurant, await load_party(s, profile, cart.group_id, exclude_allergens)):
+                message = ("A dish in the cart isn't vegetarian. It suits the person it is for, but veg_only was set "
+                           "on this request. Leave veg_only out unless the user asked for an all-vegetarian order. "
+                           "Don't remove the dish without asking them.")
+            return PreviewResult(ok=False, code=reason[0], message=message, **shown)
         if max_total is not None and total > max_total and not config.PROMPT_ONLY:
             return PreviewResult(ok=False, code="OVER_MAX_TOTAL", **shown, message=(
                 f"The total is ₹{total}, above the limit of ₹{max_total}. Change the cart."))

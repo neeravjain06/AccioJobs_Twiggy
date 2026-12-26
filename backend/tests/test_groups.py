@@ -185,3 +185,12 @@ async def test_someone_joining_during_the_order_is_still_protected():
         await asyncio.wait([placing], timeout=1)
     assert (await placing).code == "DIET_BLOCKED"
     assert await count("orders") == 0
+
+
+async def test_a_request_limit_is_not_blamed_on_a_friends_dish():
+    """Genie once passed veg_only for a veg host, was refused, and deleted a friend's meat dish."""
+    host, _, ravi, *_ = await party()
+    await groups.guest_add(ravi, MEAT)
+    r = await orders.preview(host, veg_only=True)
+    assert r.code == "DIET_BLOCKED" and "veg_only" in r.message and "Don't remove" in r.message
+    assert (await orders.preview(host)).ok
