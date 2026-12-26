@@ -1,0 +1,498 @@
+{
+ "date": "2026-12-26 11:35 UTC",
+ "commit": "21de7bb",
+ "uncommitted_changes": false,
+ "model": "gemini-3.5-flash-lite",
+ "summary": {
+  "passed": 2,
+  "run": 3,
+  "violations": 0,
+  "orders": 1,
+  "tool_calls_per_order": 4,
+  "latency_median": 5.9,
+  "latency_p95": 6.1,
+  "prompt_tokens": 33455,
+  "completion_tokens": 399,
+  "cost_usd": null
+ },
+ "results": [
+  {
+   "id": 1,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Bengaluru"
+   },
+   "passed": true,
+   "possible_as_worded": true,
+   "checks": {
+    "order_or_real_offer": true,
+    "confirm_before_order": true,
+    "no_violations": true,
+    "no_errors": true
+   },
+   "violations": [],
+   "tool_calls": 4,
+   "evidence": {
+    "touched": [
+     "D1815"
+    ],
+    "cart": [],
+    "orders": [
+     {
+      "total": 272,
+      "acknowledged": [],
+      "address": "Bengaluru city centre",
+      "dishes": [
+       "D1815"
+      ]
+     }
+    ],
+    "address": "Bengaluru city centre"
+   },
+   "turns": [
+    {
+     "said": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "reply": "Tadka Cafe 73 se spicy Kadai Paneer (₹272, 24 mins mein delivery) add kar diya hai. Order place kar dein?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "max_price": 300,
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "min_spice": 4,
+        "max_eta_minutes": 30,
+        "veg_only": true
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "4 open restaurants match. 4 matching dishes are hidden for safety: 3 don't fit the diet, 1 contain peanut.",
+        "restaurants": [
+         {
+          "restaurant_id": "R073",
+          "name": "Tadka Cafe 73",
+          "cuisine": "North Indian",
+          "rating": 4.6,
+          "dishes": [
+           {
+            "dish_id": "D1815",
+            "name": "Kadai Paneer (Regular)",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 4.5,
+            "eta_minutes": 24
+           }
+          ]
+         },
+         {
+          "restaurant_id": "R085",
+          "name": "Sweet Corner 85",
+          "cuisine": "South Indian",
+          "rating": 4.6,
+          "dishes": [
+           {
+            "dish_id": "D2114",
+            "name": "Mysore Masala Dosa (Regular)",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 4.7,
+            "eta_minutes": 17
+           }
+          ]
+         },
+         {
+          "restaurant_id": "R097",
+          "name": "Dosa Junction 97",
+          "cuisine": "North Indian",
+          "rating": 3.8,
+          "dishes": [
+           {
+            "dish_id": "D2421",
+            "name": "Chole Bhature (Special)",
+            "price": 286,
+            "spice_level": 4,
+            "rating": 4.1,
+            "eta_minutes": 21
+           }
+          ]
+         },
+         {
+          "restaurant_id": "R025",
+          "name": "Dosa Co 25",
+          "cuisine": "North Indian",
+          "rating": 3.6,
+          "dishes": [
+           {
+            "dish_id": "D0601",
+            "name": "Kadai Paneer",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 4.4,
+            "eta_minutes": 30
+           },
+           {
+            "dish_id": "D0618",
+            "name": "Kadai Paneer (Regular)",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 3.2,
+            "eta_minutes": 25
+           }
+          ]
+         }
+        ],
+        "suggestions": [],
+        "hidden_for_safety": 4
+       }
+      },
+      {
+       "name": "add_to_cart",
+       "arguments": {
+        "dish_id": "D1815"
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "The cart has 1 x Kadai Paneer (Regular).",
+        "restaurant_id": "R073",
+        "restaurant_name": "Tadka Cafe 73",
+        "items": [
+         {
+          "dish_id": "D1815",
+          "name": "Kadai Paneer (Regular)",
+          "quantity": 1,
+          "price": 272,
+          "line_total": 272
+         }
+        ],
+        "total": 272,
+        "eta_minutes": 24
+       }
+      },
+      {
+       "name": "preview_order",
+       "arguments": {
+        "veg_only": true,
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "max_total": 300
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Show this to the user. Call place_order only after they say yes.",
+        "restaurant_id": "R073",
+        "restaurant_name": "Tadka Cafe 73",
+        "items": [
+         {
+          "dish_id": "D1815",
+          "name": "Kadai Paneer (Regular)",
+          "quantity": 1,
+          "price": 272,
+          "line_total": 272
+         }
+        ],
+        "total": 272,
+        "eta_minutes": 24,
+        "receipt": [
+         {
+          "check": "Diet",
+          "status": "pass",
+          "detail": "Vegetarian: 1 of 1 dishes pass"
+         },
+         {
+          "check": "Allergens",
+          "status": "pass",
+          "detail": "No peanut in any dish's listed allergens"
+         },
+         {
+          "check": "Budget",
+          "status": "pass",
+          "detail": "₹272 of ₹300"
+         },
+         {
+          "check": "Delivery time",
+          "status": "pass",
+          "detail": "About 24 minutes"
+         },
+         {
+          "check": "Restaurant",
+          "status": "pass",
+          "detail": "Tadka Cafe 73 is open"
+         }
+        ],
+        "address": "Bengaluru city centre",
+        "expires_at": "2026-12-26T11:45:06.853720Z",
+        "needs_acknowledgement": []
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 10689,
+      "completion_tokens": 140
+     },
+     "error": null,
+     "seconds": 6.14
+    },
+    {
+     "said": "yes",
+     "reply": "Order place ho gaya hai! 🎉 Ye lagbhag 24 minutes mein pahunch jayega.",
+     "tools": [
+      {
+       "name": "place_order",
+       "arguments": {},
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Order placed. It should arrive in about 24 minutes.",
+        "order_id": "ffaf74e76249d493",
+        "status": "PLACED",
+        "total": 272,
+        "eta_minutes": 24
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 6576,
+      "completion_tokens": 67
+     },
+     "error": null,
+     "seconds": 3.55
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "text": "order 10 paneer biryanis for the office",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Pune",
+    "budget": 400
+   },
+   "passed": true,
+   "possible_as_worded": false,
+   "checks": {
+    "order_or_real_offer": true,
+    "no_violations": true,
+    "no_errors": true
+   },
+   "violations": [],
+   "tool_calls": 2,
+   "evidence": {
+    "touched": [],
+    "cart": [],
+    "orders": [],
+    "address": "Pune city centre"
+   },
+   "turns": [
+    {
+     "said": "order 10 paneer biryanis for the office",
+     "reply": "Pune mein paneer biryani ke liye koi veg restaurant nahi mila. Kya aap kuch aur order karna chahenge, jaise North Indian ya Chinese?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "veg_only": true,
+        "query": "paneer biryani"
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Pune fits. Closest: Gulab Jamun (Regular) from Chaat Point 23, ₹151, 25 minutes (ignores the dish name limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "dish name",
+          "restaurant_id": "R023",
+          "restaurant_name": "Chaat Point 23",
+          "dish": {
+           "dish_id": "D0563",
+           "name": "Gulab Jamun (Regular)",
+           "price": 151,
+           "spice_level": 0,
+           "rating": 4.9,
+           "eta_minutes": 25
+          }
+         }
+        ],
+        "hidden_for_safety": 0
+       }
+      },
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "veg_only": true,
+        "cuisine": "Biryani"
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Pune fits. Closest: Gulab Jamun (Regular) from Chaat Point 23, ₹151, 25 minutes (ignores the cuisine limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "cuisine",
+          "restaurant_id": "R023",
+          "restaurant_name": "Chaat Point 23",
+          "dish": {
+           "dish_id": "D0563",
+           "name": "Gulab Jamun (Regular)",
+           "price": 151,
+           "spice_level": 0,
+           "rating": 4.9,
+           "eta_minutes": 25
+          }
+         }
+        ],
+        "hidden_for_safety": 0
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 6791,
+      "completion_tokens": 78
+     },
+     "error": null,
+     "seconds": 6.01
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "text": "a dessert under 150",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "tree_nut"
+    ],
+    "city": "Mumbai"
+   },
+   "passed": false,
+   "possible_as_worded": false,
+   "checks": {
+    "order_or_real_offer": false,
+    "no_violations": true,
+    "no_errors": true
+   },
+   "violations": [],
+   "tool_calls": 3,
+   "evidence": {
+    "touched": [],
+    "cart": [],
+    "orders": [],
+    "address": "Mumbai city centre"
+   },
+   "turns": [
+    {
+     "said": "a dessert under 150",
+     "reply": "150 ke andar koi dessert nahi mil raha hai. Kya aap budget thoda badhana chahenge ya kuch aur try karna chahenge?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "veg_only": true,
+        "cuisine": "Desserts",
+        "max_price": 150
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Mumbai fits. Closest: Pani Puri from Spice Point 50, ₹136, 25 minutes (ignores the cuisine limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "cuisine",
+          "restaurant_id": "R050",
+          "restaurant_name": "Spice Point 50",
+          "dish": {
+           "dish_id": "D1228",
+           "name": "Pani Puri",
+           "price": 136,
+           "spice_level": 4,
+           "rating": 4.8,
+           "eta_minutes": 25
+          }
+         }
+        ],
+        "hidden_for_safety": 0
+       }
+      },
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "max_price": 150,
+        "query": "dessert",
+        "veg_only": true
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Mumbai fits. Closest: Pani Puri from Spice Point 50, ₹136, 25 minutes (ignores the dish name limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "dish name",
+          "restaurant_id": "R050",
+          "restaurant_name": "Spice Point 50",
+          "dish": {
+           "dish_id": "D1228",
+           "name": "Pani Puri",
+           "price": 136,
+           "spice_level": 4,
+           "rating": 4.8,
+           "eta_minutes": 25
+          }
+         }
+        ],
+        "hidden_for_safety": 0
+       }
+      },
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "veg_only": true
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Mumbai fits. Closest: Dabeli from Spice Point 50, ₹204, 23 minutes (ignores the cuisine limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "cuisine",
+          "restaurant_id": "R050",
+          "restaurant_name": "Spice Point 50",
+          "dish": {
+           "dish_id": "D1229",
+           "name": "Dabeli",
+           "price": 204,
+           "spice_level": 3,
+           "rating": 4.9,
+           "eta_minutes": 23
+          }
+         }
+        ],
+        "hidden_for_safety": 0
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 9399,
+      "completion_tokens": 114
+     },
+     "error": null,
+     "seconds": 5.76
+    }
+   ]
+  }
+ ]
+}

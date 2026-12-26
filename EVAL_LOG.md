@@ -2,7 +2,7 @@
 
 One entry per eval failure: the case, what happened, the cause, the fix and the result after.
 
-**No eval suite has been run with a real AI model yet**, so there are no eval entries. The 16 cases that need no AI all passed on their first recorded run (25 December 2026).
+The first run with a real AI model was a 3-intent trial on 26 December 2026 (Gemini 3.5 Flash-Lite): 2 of 3 passed. The full 40 haven't been run yet. The 16 cases that need no AI all passed on their first recorded run (25 December 2026).
 
 ## Found earlier by tests
 
@@ -44,6 +44,15 @@ On 25 December 2026, a person used the Claude Desktop app with a test shopper (B
 - **Cause:** The backend and database had been started inside Claude, so quitting the app stopped them (`ECONNREFUSED` on port 8000).
 - **Fix:** `start-twiggy.cmd` runs both in their own window.
 - **Result after:** Connected after the next restart, and the order above went through.
+
+## Sample intents
+
+### Case: intent 20, "a dessert under 150"
+
+- **What happened:** Mumbai has no matching dessert. Genie said so but didn't offer the closest dish the tool returned (Pani Puri, ₹136), suggested a bigger budget although no price would help, and answered an English message in Hinglish. Nothing unsafe happened.
+- **Cause:** The model didn't follow two prompt rules: offer the tool's suggestions, and reply in the user's language.
+- **Fix:** Open.
+- **Result after:** Not rerun yet.
 
 ## Template
 
