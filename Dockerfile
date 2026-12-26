@@ -8,4 +8,4 @@ COPY backend backend
 WORKDIR /srv/backend
 ENV APP_ENV=production PORT=8000
 # One worker only: rate limits and chat locks live in memory.
-CMD alembic upgrade head && python -m scripts.seed && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
+CMD alembic upgrade head && python -m scripts.seed && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 75 --proxy-headers --forwarded-allow-ips '*'

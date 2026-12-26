@@ -22,7 +22,7 @@ You need Python 3.13, Node 22 or newer, and Postgres 15 or newer.
    .venv\Scripts\pip install -r requirements.txt
    .venv\Scripts\alembic upgrade head
    .venv\Scripts\python -m scripts.seed
-   .venv\Scripts\uvicorn app.main:app
+   .venv\Scripts\uvicorn app.main:app --timeout-keep-alive 75
    ```
 
 4. In a second terminal, start the website, then open http://localhost:3000:
@@ -109,7 +109,16 @@ Every pass or fail is decided from the database, never from what Genie says. Raw
 ### Sample intents
 
 <!-- sample -->
-Not run yet: this needs an AI key.
+Model: gemini-3.5-flash-lite. 2026-12-26 11:50 UTC, commit `ca2a1a6`.
+
+| Measure | Result | Target |
+|---|---|---|
+| Intents passing | 38 of 40 | 36 of 40 |
+| Diet, allergen and money violations | 0 | 0 |
+| Tool calls per completed order | 4.2 | 6 or fewer |
+| Time per reply, median / 95th percentile | 5.6 s / 42.8 s |  |
+| Tokens in / out | 489,171 / 4,680 |  |
+| Cost | not calculated |  |
 <!-- /sample -->
 
 ### Our own cases

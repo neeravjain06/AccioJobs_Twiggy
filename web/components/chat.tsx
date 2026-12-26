@@ -40,7 +40,7 @@ export function Chat({ profile }: { profile: Profile }) {
   const [session, setSession] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
   const [draft, setDraft] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [slow, setSlow] = useState(false);
   const stream = useRef<HTMLDivElement>(null);
 
   const loadCart = useCallback(() => api<Cart>("/cart").then(setCart).catch((e) => setError(e.message)), []);
@@ -51,10 +51,16 @@ export function Chat({ profile }: { profile: Profile }) {
   }, [loadCart]);
   useEffect(() => {
     if (!cart?.members) return; // friends may be adding dishes
-    const timer = setInterval(loadCart, 5000);
+    const timer = setInterval(() => api<Cart>("/cart").then(setCart).catch(() => {}), 5000); // the next try will do
     return () => clearInterval(timer);
-  }, [cart?.members, loadCart]);
-  useEffect(() => { stream.current?.scrollTo({ top: stream.current.scrollHeight }); }, [messages]);
+  }, [cart?.members]);
+  useEffect(() => { stream.current?.scrollTo({ top: stream.current.scrollHeight }); }, [messages, busy]);
+  useEffect(() => { // the AI may ask us to wait for up to a minute when it is busy
+    setSlow(false);
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 12_000);
+    return () => clearTimeout(timer);
+  }, [busy, messages]);
 
   async function send(text: string) {
     text = text.trim();
@@ -127,7 +133,8 @@ export function Chat({ profile }: { profile: Profile }) {
             return (
               <article key={i} className="reply" aria-label="Genie">
                 <Trace tools={m.tools} />
-                {m.text ? <Words text={m.text} /> : busy && last && <p className="waiting">Genie is looking</p>}
+                {m.text && <Words text={m.text} />}
+                {busy && last && (slow || !m.text) && <p className="waiting">{slow ? "Genie is busy. This can take up to a minute" : "Genie is looking"}</p>}
                 {preview && (
                   <Bill preview={preview}>
                     {last && !busy && (preview.ok || warnings.length > 0) && (
@@ -141,6 +148,7 @@ export function Chat({ profile }: { profile: Profile }) {
               </article>
             );
           })}
+          {!busy && messages.at(-1)?.role === "user" && <p><small>That message didn't get a reply. Please send it again.</small></p>}
           <Problem>{error}</Problem>
         </div>
         <form className="say" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
