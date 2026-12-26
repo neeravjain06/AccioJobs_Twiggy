@@ -64,7 +64,7 @@ A group is attached to the host's cart. Each dish belongs to one person or is sh
 ## Known limits
 
 - **The server can't tell whether a person said yes.** Genie's gate checks this in our own chat. An outside assistant could preview and order without asking its user. It still can't order anything unsafe, change the address or skip a warning step, and everything it does is on the Activity page.
-- **Splitting an order gets around the ₹2,000 warning.** Two orders of ₹1,500 each raise no warning.
+- **Splitting an order is caught on the later order, within an hour.** The ₹2,000 warning adds up the user's uncancelled orders from the last hour. Orders placed further apart aren't linked.
 - **Allergen checks are only as good as the listed allergens.** Twiggy has data for 7. Anything else gets a "can't verify" warning. We don't model cross-contamination.
 - **One server only.** Rate limits and the lock on each chat live in memory.
 - **Rate limits trust the proxy's address header**, so a determined visitor could dodge them by forging it.
