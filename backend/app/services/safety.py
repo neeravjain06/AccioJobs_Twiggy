@@ -21,7 +21,18 @@ WORDS = {tag: {tag} for tag in TAGS} | {
     "lobster": {"shellfish"}, "shell_fish": {"shellfish"}, "seafood": {"shellfish", "fish"},
     "cashew": {"tree_nut"}, "almond": {"tree_nut"}, "walnut": {"tree_nut"}, "pistachio": {"tree_nut"},
     "nut": {"peanut", "tree_nut"},
+} | {word: {tag} for tag, words in {
+    "dairy": "butter ghee curd dahi yogurt yoghurt cream malai makhan khoya whey casein doodh",
+    "egg": "anda ande", "gluten": "celiac coeliac maida atta gehu gehun suji sooji rava semolina barley rye",
+    "peanut": "peanut_butter moongfali mungfali moongphali mungphali mumfali singdana",
+    "shellfish": "jhinga kekda", "soy": "tofu soybean soyabean", "fish": "machli machhli machhi",
+    "tree_nut": "hazelnut pecan macadamia badam kaju akhrot pista",
+}.items() for word in words.split()} | {
+    "vegan": {"vegan", "dairy", "egg"}, "non_veg": {"nonveg"}, "non_vegetarian": {"nonveg"},
 }
+# A diet given among the things to avoid ("vegan", "no meat") adds that diet's rule.
+DIET_WORDS = {"vegan": "veg", "vegetarian": "veg", "veg": "veg", "nonveg": "veg", "meat": "eggetarian",
+              "eggetarian": "eggetarian", "jain": "jain"}
 FILLER = set("and any allergen allergens allergic allergies allergy but food foods free has have "
              "intolerance intolerant none not only please product products severe severely the very "
              "with without".split())
@@ -64,9 +75,10 @@ class Limits:
         known, unverified = parse_allergens(
             [*profile.allergens, *profile.unverified_allergens, *exclude_allergens])
         return cls(
-            frozenset({profile.diet} | ({"veg"} if veg_only else set())),
+            frozenset({profile.diet} | ({"veg"} if veg_only else set())
+                      | {DIET_WORDS[w] for w in unverified & DIET_WORDS.keys()}),
             frozenset(known),
-            frozenset(unverified),
+            frozenset(unverified - DIET_WORDS.keys()),
         )
 
 

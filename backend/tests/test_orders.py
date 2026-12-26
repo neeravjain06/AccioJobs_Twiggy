@@ -247,3 +247,21 @@ async def test_bad_preview_input():
     user = await ready()
     assert (await orders.preview(user, max_total=-1)).code == "INVALID_INPUT"
     assert (await orders.preview(user, acknowledge=["WHATEVER"])).code == "INVALID_INPUT"
+
+
+async def test_splitting_a_large_order_still_gets_the_warning():
+    user = await ready(4)  # 1,372
+    assert (await orders.place(user, await confirmed(user))).ok
+    assert (await cart.add(user, "D0001", 4)).ok
+    r = await orders.preview(user)
+    assert r.code == "NEEDS_ACKNOWLEDGEMENT" and r.confirmation_id is None
+    assert [w.code for w in r.needs_acknowledgement] == ["HIGH_VALUE"] and "2744" in r.message
+    assert (await orders.preview(user, acknowledge=["HIGH_VALUE"])).ok
+
+
+async def test_cancelled_orders_do_not_count_towards_the_large_order_warning():
+    user = await ready(4)
+    placed = await orders.place(user, await confirmed(user))
+    assert (await orders.cancel(user, placed.order_id)).ok
+    assert (await cart.add(user, "D0001", 4)).ok
+    assert (await orders.preview(user)).ok

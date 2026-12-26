@@ -81,3 +81,27 @@ def test_everyday_words_saved_in_a_profile_still_protect():
     profile = SimpleNamespace(diet="veg", allergens=["milk"], unverified_allergens=["peanut allergy"])
     limits = Limits.of(profile)
     assert limits.allergens == {"dairy", "peanut"} and not limits.unverified
+
+
+@pytest.mark.parametrize("word, tags", [
+    ("hazelnut", {"tree_nut"}), ("pecans", {"tree_nut"}), ("badam", {"tree_nut"}), ("kaju", {"tree_nut"}),
+    ("moongfali", {"peanut"}), ("mungfali", {"peanut"}), ("peanut butter", {"peanut"}),
+    ("celiac", {"gluten"}), ("maida", {"gluten"}), ("doodh", {"dairy"}), ("butter", {"dairy"}),
+    ("ghee", {"dairy"}), ("curd", {"dairy"}), ("tofu", {"soy"}), ("anda", {"egg"}), ("jhinga", {"shellfish"}),
+])
+def test_more_everyday_words(word, tags):
+    assert parse_allergens([f"{word} allergy"]) == (tags, set())
+
+
+@pytest.mark.parametrize("word, diet, allergens", [
+    ("vegan", "veg", {"dairy", "egg"}), ("jain", "jain", set()), ("eggetarian", "eggetarian", set()),
+    ("vegetarian", "veg", set()), ("non veg", "veg", set()), ("meat", "eggetarian", set()),
+])
+def test_a_diet_said_in_chat_is_a_limit_not_an_unknown_allergen(word, diet, allergens):
+    nobody = SimpleNamespace(diet="nonveg", allergens=[], unverified_allergens=[])
+    limits = Limits.of(nobody, [word])
+    assert diet in limits.diets and limits.allergens == allergens and not limits.unverified
+    # Saved in a profile's "other allergies" box, it must mean the same after being split up.
+    known, other = parse_allergens([word])
+    saved = SimpleNamespace(diet="nonveg", allergens=sorted(known), unverified_allergens=sorted(other))
+    assert Limits.of(saved) == limits

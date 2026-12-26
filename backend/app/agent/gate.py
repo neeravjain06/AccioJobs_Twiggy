@@ -14,6 +14,8 @@ HARMLESS = set("please ji hai it the that this order place go ahead thanks thank
 
 def is_clear_yes(message: str) -> bool:
     """True only if the whole message is agreement. "Yes, but make it two" is not."""
+    if "?" in message:  # "yes?" asks something
+        return False
     text = re.sub(r"[^\w\s\u0900-\u097F]", " ", message.lower())
     text = re.sub(r"\bkar do\b", "kardo", text)
     text = re.sub(r"\bkar dijiye\b", "kardijiye", text)
@@ -43,8 +45,10 @@ class Gate:
             return None
         if tool == "place_order":
             if arguments.get("confirmation_id") != self.agreed.get("confirmation_id", object()):
-                return ("Blocked: the user has not said yes to this preview yet. Show them the preview, ask "
-                        "them to confirm, and end your turn.")
+                return ("Blocked. Nothing was ordered: the user has not clearly said yes to this preview. Tell them "
+                        "nothing is ordered yet, "
+                        + ("" if self.next_pending else "call preview_order again to show it, ")
+                        + "ask them to confirm, and end your turn.")
         if tool == "preview_order" and arguments.get("acknowledge"):
             if not set(arguments["acknowledge"]) <= set(self.agreed.get("codes", ())):
                 return ("Blocked: the user has not agreed to this warning yet. Call preview_order without "

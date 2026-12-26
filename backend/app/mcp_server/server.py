@@ -68,7 +68,8 @@ async def _run(model: type[Result], service, tool: str, **arguments) -> CallTool
 
 
 Allergens = Annotated[list[str] | None, Field(description=(
-    'Things to avoid that the user mentioned in this chat, such as ["soy"]. '
+    'Allergies, foods to avoid and diets the user mentioned in this chat, in their own words, such as ["soy"], '
+    '["vegan"], ["eggetarian"] or ["jain"]. Send them on every search, add and preview of the order. '
     "The allergies in their profile always apply too."))]
 VegOnly = Annotated[bool, Field(description=(
     "Only if the user asked for vegetarian in this chat. The diet in their profile always applies without it. "
@@ -118,11 +119,14 @@ async def add_to_cart(
     member_id: Annotated[int | None, Field(description=(
         "Group orders only: whose dish this is, from view_cart's members. "
         "Leave out for a shared dish, which must be safe for everyone"))] = None,
+    exclude_allergens: Allergens = None,
+    veg_only: VegOnly = False,
 ) -> Annotated[CallToolResult, CartResult]:
     """Add a dish to the cart, change its quantity, or remove it. Refuses dishes that break the
     user's diet or allergies; there is no override."""
     return await _run(CartResult, cart.add, "add_to_cart", dish_id=dish_id, quantity=quantity, mode=mode,
-                      replace_cart=replace_cart, member_id=member_id)
+                      replace_cart=replace_cart, member_id=member_id, exclude_allergens=exclude_allergens or [],
+                      veg_only=veg_only)
 
 
 @mcp.tool()

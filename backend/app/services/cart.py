@@ -1,4 +1,6 @@
 """One active cart per user, holding dishes from one restaurant."""
+from collections.abc import Sequence
+
 from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
@@ -59,10 +61,12 @@ async def view(user_id: int) -> CartResult:
 
 
 async def add(user_id: int, dish_id: str, quantity: int = 1, mode: str = "add",
-              replace_cart: bool = False, member_id: int | None = None) -> CartResult:
+              replace_cart: bool = False, member_id: int | None = None,
+              exclude_allergens: Sequence[str] = (), veg_only: bool = False) -> CartResult:
     """mode="add" increases the quantity, mode="set" makes it exact, and set to 0 removes the dish.
 
     In a group order, member_id says whose dish it is. Without it the dish is shared.
+    exclude_allergens and veg_only are limits the user stated for this order, on top of the profile's.
     """
     if mode not in ("add", "set") or not (0 if mode == "set" else 1) <= quantity <= MAX_QUANTITY:
         return CartResult(ok=False, code="INVALID_INPUT", message=(
@@ -75,7 +79,7 @@ async def add(user_id: int, dish_id: str, quantity: int = 1, mode: str = "add",
         async def refuse(code: str, message: str) -> CartResult:
             return await _show(s, cart, profile, message, ok=False, code=code)
 
-        party = await load_party(s, profile, cart.group_id)
+        party = await load_party(s, profile, cart.group_id, exclude_allergens, veg_only)
         if member_id is not None and party.name(member_id) is None:
             return await refuse("NOT_FOUND", "No one in this order has that member_id. Leave it out if this "
                                              "isn't a group order.")

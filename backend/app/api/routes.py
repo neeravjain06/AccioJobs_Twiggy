@@ -205,6 +205,8 @@ class CartChange(BaseModel):
     mode: str = "add"
     replace_cart: bool = False
     member_id: int | None = None
+    exclude_allergens: list[str] = []
+    veg_only: bool = False
 
 
 @router.post("/cart/items")

@@ -117,3 +117,13 @@ async def test_carts_are_private_and_eta_uses_slowest_dish():
     assert view.eta_minutes == slowest + travel
     assert [i.dish_id for i in (await cart.view(b)).items] == [dishes[0]["id"]]
     assert RESTAURANTS["R001"]["name"] == view.restaurant_name
+
+
+async def test_limits_said_in_chat_are_checked_when_adding():
+    user = await make_user()
+    paneer = find(where=named("Paneer Butter Masala"))
+    r = await cart.add(user, paneer["id"], exclude_allergens=["vegan"])
+    assert r.code == "ALLERGEN_BLOCKED" and not r.items
+    meat = find(where=lambda d: d["veg_type"] == "nonveg")
+    assert (await cart.add(user, meat["id"], exclude_allergens=["eggetarian"])).code == "DIET_BLOCKED"
+    assert (await cart.add(user, meat["id"], veg_only=True)).code == "DIET_BLOCKED"

@@ -6,7 +6,7 @@ import secrets
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import config
 from app.db.models import Cart, Group, Order, Preview, Profile, Restaurant
@@ -19,6 +19,7 @@ from app.services.safety import DIETS, blocked, refusal
 
 CONFIRMATION_MINUTES = 10
 HIGH_VALUE_ABOVE = 2000
+SPLIT_WINDOW = timedelta(hours=1)  # orders this close together count as one large order
 STAGES = {"PLACED": 0, "ACCEPTED": 20, "PREPARING": 60, "OUT_FOR_DELIVERY": 120, "DELIVERED": 240}
 CAN_CANCEL = {"PLACED", "ACCEPTED"}
 WARNING_CODES = {"OVER_BUDGET", "HIGH_VALUE", "UNVERIFIED_ALLERGEN"}
@@ -43,7 +44,7 @@ def _first_refusal(rows, restaurant, party: Party):
                  if (r := refusal(d, restaurant, party.profile, party.limits(i.member_id)))), None)
 
 
-def _warnings(total: int, profile, unverified: set[str]) -> list[Warning]:
+def _warnings(total: int, recent: int, profile, unverified: set[str]) -> list[Warning]:
     if config.PROMPT_ONLY:
         return []
     found = []
@@ -53,6 +54,9 @@ def _warnings(total: int, profile, unverified: set[str]) -> list[Warning]:
     if total > HIGH_VALUE_ABOVE:
         found.append(Warning(code="HIGH_VALUE", message=(
             f"This is a large order: ₹{total}, above ₹{HIGH_VALUE_ABOVE}.")))
+    elif recent and total + recent > HIGH_VALUE_ABOVE:
+        found.append(Warning(code="HIGH_VALUE", message=(
+            f"With the other orders from the last hour this comes to ₹{total + recent}, above ₹{HIGH_VALUE_ABOVE}.")))
     if unverified:
         found.append(Warning(code="UNVERIFIED_ALLERGEN", message=(
             f"Twiggy has no data on {', '.join(sorted(unverified))}, so it can't check "
@@ -138,7 +142,9 @@ async def preview(user_id: int, max_total: int | None = None, exclude_allergens:
         shown["receipt"] = _receipt(rows, restaurant, party, unverified, total, max_total, shown["eta_minutes"])
 
         # An acknowledgement counts only if we already showed that warning for this exact state.
-        warnings = _warnings(total, profile, unverified)
+        recent = await s.scalar(select(func.coalesce(func.sum(Order.total), 0)).where(
+            Order.user_id == user_id, Order.cancelled_at.is_(None), Order.placed_at > datetime.now(UTC) - SPLIT_WINDOW))
+        warnings = _warnings(total, recent, profile, unverified)
         state = _hash([_cart_hash(rows), _profile_hash(profile, party), sorted(unverified)])
         already_shown = set(cart.warned_codes) if cart.warned_for == state else set()
         pending = [w for w in warnings if w.code not in already_shown & set(acknowledge)]

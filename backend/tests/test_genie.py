@@ -297,3 +297,20 @@ async def test_adapter_retries_a_cut_off_reply_only_if_nothing_was_shown(monkeyp
 ])
 def test_the_reply_language_follows_the_user(said, expected):
     assert prompt.language(said).startswith(expected)
+
+
+@pytest.mark.parametrize("text", ["yes?", "ok?", "sure?", "kar do?", "haan?"])
+def test_a_question_is_never_a_yes(text):
+    assert not is_clear_yes(text)
+
+
+async def test_an_unclear_yes_can_be_followed_by_a_clear_one(server, monkeypatch):
+    user = await make_user()
+    chat = await loop.open_chat(user)
+    model = Script(monkeypatch, ADD, PREVIEW, "OK?", place, PREVIEW, "Nothing is ordered yet. OK?", place, "Done")
+    await say(user, chat, "a dosa")
+    events = await say(user, chat, "haan do")
+    assert codes(events) == [("place_order", "BLOCKED_BY_GENIE"), ("preview_order", "OK")]
+    blocked = next(e for e in events if e["type"] == "result")["result"]["message"]
+    assert "Nothing was ordered" in blocked and "preview_order" in blocked
+    assert codes(await say(user, chat, "yes")) == [("place_order", "OK")]
