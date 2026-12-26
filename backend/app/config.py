@@ -22,7 +22,9 @@ def database_url(url: str) -> str:
 
 DATABASE_URL = database_url(os.environ.get("DATABASE_URL", ""))
 STRICT_CITY = os.environ.get("STRICT_CITY", "true").lower() != "false"
-PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://localhost:8000").rstrip("/")
+# Render sets RENDER_EXTERNAL_URL itself.
+PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL")
+              or "http://localhost:8000").rstrip("/")
 MCP_URL = os.environ.get("MCP_URL", f"{PUBLIC_URL}/mcp")  # where Genie finds the tools
 APP_ENV = os.environ.get("APP_ENV", "development")
 # "prompt_only" switches the safety checks off, to measure what they are worth (PRD 11.3).

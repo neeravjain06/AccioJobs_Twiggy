@@ -155,4 +155,6 @@ Not run yet: this needs an AI key.
 
 Run one instance only, since rate limits are kept in memory.
 
+On Render, choose New > Blueprint and pick this repo: [render.yaml](render.yaml) sets everything except `DATABASE_URL` and `LLM_API_KEY`, which Render asks for.
+
 **Website:** any Next.js host, with `web` as the root folder. Set `BACKEND_URL` to the backend's address and `NEXT_PUBLIC_MCP_URL` to the same address plus `/mcp`, before building.

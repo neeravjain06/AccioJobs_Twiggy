@@ -1,0 +1,21 @@
+# Render reads this file to create the backend. See "Deploy" in README.md.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    region: singapore
+    plan: free # sleeps after 15 quiet minutes; use 0.5c-512mb ($7 a month) to keep it awake
+    numInstances: 1 # rate limits and chat locks live in memory
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: MCP_URL # Genie reaches the tools inside the same server
+        value: http://127.0.0.1:8000/mcp
+      - key: LLM_BASE_URL
+        value: https://api.anthropic.com/v1
+      - key: LLM_MODEL
+        value: claude-opus-5-6
+      - key: LLM_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
