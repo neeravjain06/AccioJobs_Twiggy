@@ -11,7 +11,7 @@ from app.services.geo import travel_minutes
 from app.services.party import Party, load_party
 from app.services.results import (
     DishMatch, MemberChoices, MenuDish, MenuResult, RestaurantMatch, SearchResult, Suggestion)
-from app.services.safety import Limits, blocked, refusal
+from app.services.safety import DIET_WORDS, Limits, blocked, refusal
 
 DISHES_PER_RESTAURANT = 3
 MAX_SUGGESTIONS = 3
@@ -96,6 +96,11 @@ async def search(
     if problem:
         return SearchResult(ok=False, code="INVALID_INPUT", message=problem)
 
+    # "jain dosa": no dish is named Jain, so the word is a limit. "Veg" stays: Veg Thali is a dish.
+    diets = [w for w in _words(query) if w in DIET_WORDS and w not in ("veg", "meat")]
+    query = " ".join(w for w in query.split() if w.lower() not in diets)
+    exclude_allergens = [*exclude_allergens, *diets]
+
     # ponytail: a city has 500 dishes, so filter in Python. Move filters to SQL if menus grow a lot.
     async with Session() as s:
         profile = await s.get_one(Profile, user_id)
@@ -133,13 +138,23 @@ async def search(
     suggestions = []
     if not matches:
         # Drop one limit at a time. Diet, allergens, open status and city are never dropped.
+        words = _words(query)
+        named = filters["dish name"][0] if words else lambda r, d, eta: False
+        cuisines = {r.cuisine for r, d in rows if named(r, d, 0)}
+
+        def like_the_request(r, d) -> tuple:
+            """Shared words first, then the same cuisine: another rice dish, not a brownie."""
+            return -sum(w in d.name.lower() for w in words), r.cuisine not in cuisines
+
         for name, (_, closest) in filters.items():
             others = fitting([test for other, (test, _) in filters.items() if other != name])
             options = [(r, d) for r, d in others if blocked(d, limits) is None]
             if options:
                 r, d = min(((r, _match(d, travel[r.id])) for r, d in options),
-                           key=lambda pair: (closest(pair[1]), -pair[1].rating))
+                           key=lambda pair: (like_the_request(*pair) if name == "dish name" else (),
+                                             closest(pair[1]), -pair[1].rating))
                 suggestions.append(Suggestion(relaxed=name, restaurant_id=r.id, restaurant_name=r.name, dish=d))
+        suggestions.sort(key=lambda x: x.relaxed == "spice")  # people who say "not spicy" mean it
         suggestions = suggestions[:MAX_SUGGESTIONS]
         if suggestions:
             message.append("Closest: " + "; ".join(

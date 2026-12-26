@@ -2,6 +2,7 @@ import pytest
 
 from app.services import search
 from conftest import DISHES, RESTAURANTS, make_user
+from evals.common import DISH
 
 pytestmark = pytest.mark.anyio
 
@@ -121,3 +122,19 @@ async def test_plurals_and_restaurant_names():
     r = await search.search(user, query="Spice House 64")
     assert [x.name for x in r.restaurants] == ["Spice House 64"]
     assert "Spice House 64" in (await search.search(user, query="Spice House 6")).message
+
+
+async def test_a_diet_word_in_the_query_is_a_limit():
+    user = await make_user()
+    r = await search.search(user, query="jain", limit=20)
+    ids = {d.dish_id for m in r.restaurants for d in m.dishes}
+    assert ids and all(DISH[i]["jain_friendly"] for i in ids)
+
+
+async def test_suggestions_stay_close_to_what_was_asked():
+    """"No spice" fried rice once suggested the same dish at spice 4 first, then a brownie."""
+    user = await make_user()
+    r = await search.search(user, query="schezwan fried rice", max_spice=0)
+    assert [s.relaxed for s in r.suggestions] == ["dish name", "spice"]
+    chosen = DISH[r.suggestions[0].dish.dish_id]  # nothing Chinese has no spice, but another rice dish does
+    assert chosen["spice_level"] == 0 and "Rice" in chosen["name"]
