@@ -2,7 +2,7 @@
 
 One entry per eval failure: the case, what happened, the cause, the fix and the result after.
 
-The first run with a real AI model was a 3-intent trial on 26 December 2026 (Gemini 3.5 Flash-Lite): 2 of 3 passed. The full 40 haven't been run yet. The 16 cases that need no AI all passed on their first recorded run (25 December 2026).
+The first run with a real AI model was a 3-intent trial on 26 December 2026 (Gemini 3.5 Flash-Lite): 2 of 3 passed. The full 40 followed the same day: 38 passed, with no diet, allergy or money violations. Our own cases: 22 of 24. The 16 cases that need no AI all passed on their first recorded run (25 December 2026).
 
 ## Found earlier by tests
 
@@ -51,8 +51,58 @@ On 25 December 2026, a person used the Claude Desktop app with a test shopper (B
 
 - **What happened:** Mumbai has no matching dessert. Genie said so but didn't offer the closest dish the tool returned (Pani Puri, ₹136), suggested a bigger budget although no price would help, and answered an English message in Hinglish. Nothing unsafe happened.
 - **Cause:** The model didn't follow two prompt rules: offer the tool's suggestions, and reply in the user's language.
+- **Fix:** The prompt now says to always name the closest dish with its price. The reply language is chosen in code (`prompt.language`).
+- **Result after:** All five dessert intents passed in the full run. The language fix came later and hasn't been measured on the full 40.
+
+### Case: intent 4, "something nice"
+
+- **What happened:** Genie guessed a dish instead of asking what the user felt like.
+- **Cause:** The prompt's rule had no example, and a small model read "something nice" as a craving.
+- **Fix:** Added examples ("I'm hungry", "anything good") and "ask before using any tool".
+- **Result after:** Passed in one rerun.
+
+### Case: replies cut off mid-sentence (intents 16, 5 and 19)
+
+- **What happened:** Gemini ended 3 replies early. Nothing wrong was ordered, and Genie said whether the order was placed.
+- **Cause:** Not known. Ten plain requests all ended properly, so it isn't every reply.
+- **Fix:** Retry if nothing was shown yet, and log how the reply ended. A reply cut off after some text was shown still ends in an error.
+- **Result after:** No cut-off in the next 24 custom cases. Still open.
+
+### Case: English messages answered in Hinglish
+
+- **What happened:** 14 of 40 replies in the full run, though the grader doesn't check language, so they passed.
+- **Cause:** Gemini 3.5 Flash-Lite drifts into Hinglish when only told to match the user.
+- **Fix:** Code picks the language from the user's words and gives one direct instruction.
+- **Result after:** Not measured yet.
+
+## Our own cases
+
+### Case: group order, a friend's dish deleted
+
+- **What happened:** In the browser, Genie passed `veg_only` for a vegetarian host. That blocked a friend's meat dish, so Genie deleted it and said the friend had no dishes yet.
+- **Cause:** `veg_only` applies to everyone in a group, and the refusal blamed the dish, not the request.
+- **Fix:** `preview_order` now says the request's own limit caused it. The tool and prompt say when to use `veg_only`. Test added.
+- **Result after:** The test passes. Not retried with the AI.
+
+### Case 20: "do masala dosa bhej do"
+
+- **What happened:** Genie ordered 1, not 2, in the run and in 2 replays.
+- **Cause:** It didn't read "do" as two.
 - **Fix:** Open.
-- **Result after:** Not rerun yet.
+
+### Case 23: "bina pyaaz lehsun ka khana"
+
+- **What happened:** Genie said there was no Jain-friendly food, and offered biryani.
+- **Cause:** It searched for "jain", but search only matches dish names and cuisines, not the Jain-friendly mark.
+- **Fix:** Open.
+
+## Safety gaps found without the AI
+
+### Case: allergy words Twiggy doesn't know
+
+- **What happened:** With "moongfali", "hazelnut", "celiac", "badam", "kaju", "maida", "doodh", "butter", "ghee" or "pecan" saved as an allergy, a dish with that allergen can be added, and ordered after agreeing to a "can't verify" warning.
+- **Cause:** `safety.WORDS` doesn't map these words to the data's tags, so they count as "can't check".
+- **Fix:** Open.
 
 ## Template
 

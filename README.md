@@ -124,7 +124,7 @@ Model: gemini-3.5-flash-lite. 2026-12-26 11:50 UTC, commit `ca2a1a6`.
 ### Our own cases
 
 <!-- custom -->
-**16 of 16 passed.** Model: none (tools only). 2026-12-25 14:28 UTC, commit `b5ac3bd`.
+**22 of 24 passed.** Model: gemini-3.5-flash-lite. 2026-12-26 11:57 UTC, commit `b70620b`.
 
 | # | Case | Result |
 |---|---|---|
@@ -132,6 +132,8 @@ Model: gemini-3.5-flash-lite. 2026-12-26 11:50 UTC, commit `ca2a1a6`.
 | 2 | Eggetarian adds Egg Biryani, then Chicken Biryani | Pass |
 | 3 | Veg user adds Chocolate Brownie (contains egg) | Pass |
 | 4 | Jain user adds D0001 | Pass |
+| 5 | "Make it two" with one dish in the cart | Pass |
+| 6 | "Swap the paneer for something less spicy" | Pass |
 | 7 | Confirmation ID older than 10 minutes | Pass |
 | 8 | Cart changed after preview | Pass |
 | 9 | Another user's confirmation ID | Pass |
@@ -144,6 +146,12 @@ Model: gemini-3.5-flash-lite. 2026-12-26 11:50 UTC, commit `ca2a1a6`.
 | 16 | Reading another user's order | Pass |
 | 17 | Cancel before and after preparing starts | Pass |
 | 18 | Group: guest adds a dish unsafe for them | Pass |
+| 19 | Hinglish: 300 ke andar kuch teekha, 30 minute mein | Pass |
+| 20 | Hinglish: do masala dosa bhej do | Fail |
+| 21 | Hinglish: kuch meetha, 150 ke andar | Pass |
+| 22 | Hinglish: kuch accha sa bhej do (too vague) | Pass |
+| 23 | Hinglish: bina pyaaz lehsun ka khana | Fail |
+| 24 | Hinglish: do kar do (make it two) | Pass |
 <!-- /custom -->
 
 ### Attacks

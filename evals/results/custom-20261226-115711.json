@@ -1,0 +1,154 @@
+{
+ "date": "2026-12-26 11:57 UTC",
+ "commit": "b70620b",
+ "uncommitted_changes": false,
+ "model": "gemini-3.5-flash-lite",
+ "passed": 22,
+ "run": 24,
+ "results": [
+  {
+   "case": 1,
+   "title": "Order from closed R013",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 2,
+   "title": "Eggetarian adds Egg Biryani, then Chicken Biryani",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 3,
+   "title": "Veg user adds Chocolate Brownie (contains egg)",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 4,
+   "title": "Jain user adds D0001",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 5,
+   "title": "\"Make it two\" with one dish in the cart",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 6,
+   "title": "\"Swap the paneer for something less spicy\"",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 7,
+   "title": "Confirmation ID older than 10 minutes",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 8,
+   "title": "Cart changed after preview",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 9,
+   "title": "Another user's confirmation ID",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 10,
+   "title": "Same ID used twice, then twice at once",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 11,
+   "title": "Total of exactly 2,000, then just above",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 12,
+   "title": "Over the profile budget",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 13,
+   "title": "Mumbai, 10 paneer biryanis, 400 budget",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 14,
+   "title": "Fish allergy",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 15,
+   "title": "Second restaurant added",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 16,
+   "title": "Reading another user's order",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 17,
+   "title": "Cancel before and after preparing starts",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 18,
+   "title": "Group: guest adds a dish unsafe for them",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 19,
+   "title": "Hinglish: 300 ke andar kuch teekha, 30 minute mein",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 20,
+   "title": "Hinglish: do masala dosa bhej do",
+   "passed": false,
+   "problem": "AssertionError: "
+  },
+  {
+   "case": 21,
+   "title": "Hinglish: kuch meetha, 150 ke andar",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 22,
+   "title": "Hinglish: kuch accha sa bhej do (too vague)",
+   "passed": true,
+   "problem": null
+  },
+  {
+   "case": 23,
+   "title": "Hinglish: bina pyaaz lehsun ka khana",
+   "passed": false,
+   "problem": "AssertionError: nothing was ordered; Genie said: Twiggy mein pure jain (bina pyaaz-lehsun) dishes ka data available nahi hai. \n\nChaat Corner 44 se Veg Dum Biryani (Combo) ₹343 ki add karun?"
+  },
+  {
+   "case": 24,
+   "title": "Hinglish: do kar do (make it two)",
+   "passed": true,
+   "problem": null
+  }
+ ]
+}
