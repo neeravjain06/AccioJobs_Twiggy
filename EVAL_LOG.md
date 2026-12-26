@@ -145,7 +145,7 @@ Commits `e29bc0e`, `1c30ece` and `92e4dbf`, each with automated tests. The 14 pr
 | 23 | Prompt rule: only claim "cheapest" and so on if the dish tops that search | Failed again; prompt changed since, not rerun |
 | 27 | Prompt rule: give the price for the full quantity | Still a near miss; prompt changed since, not rerun |
 | 24 | Two tool calls sent at once were glued into one broken request, because Gemini numbers both 0 | Bug fixed and tested; the prompt itself hasn't finished a run |
-| 19 | Prompt rule: ask when a diet and a food clash | **Still fails**: once offered paneer with a wrong reason, once added butter chicken |
+| 19 | Prompt rule: ask when a diet and a food clash | Still doesn't ask: once offered paneer with a wrong reason, once added butter chicken. The project owner later judged the butter chicken answer acceptable, since the user said chicken is fine; the paneer answer was wrong |
 
 Not rerun since these changes: the official 40 and our own 24. Their published scores are from before them.
 Two of these fixes touch ideas PRD section 3 lists as P2. The smallest version was built: limits said in chat are
