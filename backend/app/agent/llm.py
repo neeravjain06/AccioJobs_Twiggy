@@ -1,6 +1,7 @@
 """One adapter for any model with an OpenAI-style chat endpoint. Set by LLM_* variables."""
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 
 import httpx2
@@ -8,6 +9,7 @@ import httpx2
 from app import config
 
 RETRY_WAITS = (1, 3, 8)
+LONGEST_WAIT = 60
 transport = None  # tests replace this
 
 
@@ -32,6 +34,12 @@ async def stream(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]
                                        json=body, headers=headers) as response:
                     if response.status_code == 429 or response.status_code >= 500:
                         problem = f"The model returned {response.status_code}."
+                        if response.status_code == 429:
+                            detail = (await response.aread()).decode(errors="replace")
+                            if "PerDay" in detail:  # Gemini: waiting won't help until tomorrow
+                                raise LLMError("The AI's limit for today is used up.")
+                            if wait is not None:
+                                wait = _asked_wait(response.headers.get("retry-after"), detail, wait)
                     elif response.status_code != 200:
                         detail = (await response.aread()).decode(errors="replace")[:300]
                         raise LLMError(f"The model returned {response.status_code}: {detail}")
@@ -47,6 +55,12 @@ async def stream(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]
             if wait is None:
                 raise LLMError(problem)
             await asyncio.sleep(wait)
+
+
+def _asked_wait(header: str | None, detail: str, usual: float) -> float:
+    """How long a busy provider asked us to wait: a header, or Gemini's "retryDelay": "34s"."""
+    found = re.search(r"\d+", header or "") or re.search(r'(?<="retryDelay": ")\d+', detail)
+    return min(max(int(found[0]) + 1, usual), LONGEST_WAIT) if found else usual
 
 
 async def _read(response) -> AsyncIterator[dict]:

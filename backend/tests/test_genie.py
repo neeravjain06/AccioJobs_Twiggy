@@ -252,3 +252,22 @@ async def test_a_tool_call_keeps_the_signature_its_provider_sent(monkeypatch):
     first, second = out[-1]["message"]["tool_calls"]
     assert first["extra_content"] == signature
     assert "extra_content" not in second
+
+
+async def test_adapter_waits_as_long_as_a_busy_provider_asks(monkeypatch):
+    ok = (200, sse({"choices": [{"delta": {"content": "hi"}, "finish_reason": "stop"}]}))
+    answers(monkeypatch, (429, '{"retryDelay": "34s"}'), (429, "busy"), (429, '{"retryDelay": "900s"}'), ok)
+    waits = []
+
+    async def no_sleep(seconds):
+        waits.append(seconds)
+    monkeypatch.setattr(llm.asyncio, "sleep", no_sleep)
+    out = [e async for e in llm.stream([], [])]
+    assert out[-1]["message"]["content"] == "hi" and waits == [35, 0, llm.LONGEST_WAIT]
+
+
+async def test_adapter_stops_at_once_when_the_daily_limit_is_used_up(monkeypatch):
+    sent = answers(monkeypatch, (429, '{"quotaId": "GenerateRequestsPerDayPerProject-FreeTier"}'))
+    with pytest.raises(llm.LLMError, match="today"):
+        [e async for e in llm.stream([], [])]
+    assert len(sent) == 1
