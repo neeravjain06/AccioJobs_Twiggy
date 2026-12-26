@@ -73,12 +73,14 @@ async def _read(response) -> AsyncIterator[dict]:
                 call["id"] = piece.get("id") or call["id"]
                 call["name"] = function.get("name") or call["name"]
                 call["arguments"] += function.get("arguments") or ""
+                if piece.get("extra_content"):  # Gemini's thought signature, which it needs back
+                    call["extra"] = {"extra_content": piece["extra_content"]}
     if not finished:
         raise LLMError("The model's reply was cut off.")
     message = {"role": "assistant", "content": text or None}
     if calls:
         message["tool_calls"] = [
             {"id": c["id"] or f"call_{i}", "type": "function",
-             "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
+             "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}, **c.get("extra", {})}
             for i, c in sorted(calls.items())]
     yield {"message": message, "usage": usage}

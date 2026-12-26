@@ -238,3 +238,17 @@ async def test_adapter_failures_are_one_kind_of_error(monkeypatch, responses):
     answers(monkeypatch, *responses)
     with pytest.raises(llm.LLMError):
         [e async for e in llm.stream([], [])]
+
+
+async def test_a_tool_call_keeps_the_signature_its_provider_sent(monkeypatch):
+    """Gemini 3 refuses the next request if its thought signature doesn't come back."""
+    signature = {"google": {"thought_signature": "abc"}}
+    body = sse({"choices": [{"delta": {"tool_calls": [
+        {"index": 0, "id": "x", "extra_content": signature, "function": {"name": "view_cart", "arguments": "{}"}},
+        {"index": 1, "id": "y", "function": {"name": "get_menu", "arguments": "{}"}}]},
+        "finish_reason": "tool_calls"}]})
+    monkeypatch.setattr(llm, "transport", httpx2.MockTransport(lambda _: httpx2.Response(200, content=body)))
+    out = [e async for e in llm.stream([{"role": "user", "content": "hi"}], [])]
+    first, second = out[-1]["message"]["tool_calls"]
+    assert first["extra_content"] == signature
+    assert "extra_content" not in second
