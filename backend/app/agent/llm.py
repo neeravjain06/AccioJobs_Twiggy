@@ -1,6 +1,7 @@
 """One adapter for any model with an OpenAI-style chat endpoint. Set by LLM_* variables."""
 import asyncio
 import json
+import logging
 import re
 from collections.abc import AsyncIterator
 
@@ -8,6 +9,7 @@ import httpx2
 
 from app import config
 
+log = logging.getLogger(__name__)
 RETRY_WAITS = (1, 3, 8)
 LONGEST_WAIT = 60
 transport = None  # tests replace this
@@ -72,8 +74,9 @@ def _asked_wait(header: str | None, detail: str, usual: float) -> float:
 
 
 async def _read(response) -> AsyncIterator[dict]:
-    text, calls, usage, finished = "", {}, {}, False
+    text, calls, usage, finished, last = "", {}, {}, False, ""
     async for line in response.aiter_lines():
+        last = line or last
         if not line.startswith("data:") or line[5:].strip() == "[DONE]":
             continue
         try:
@@ -98,6 +101,7 @@ async def _read(response) -> AsyncIterator[dict]:
                 if piece.get("extra_content"):  # Gemini's thought signature, which it needs back
                     call["extra"] = {"extra_content": piece["extra_content"]}
     if not finished:
+        log.warning("Reply cut off. It ended with: %s", last[-600:])
         raise Interrupted("The model's reply was cut off.")
     message = {"role": "assistant", "content": text or None}
     if calls:

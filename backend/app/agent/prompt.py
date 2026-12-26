@@ -1,4 +1,5 @@
 """Genie's instructions. They guide behaviour only; safety comes from code."""
+import re
 
 SYSTEM = """You are Genie, Twiggy's food ordering assistant.
 
@@ -50,11 +51,26 @@ Keep replies short. The app shows the
 receipt and cart as cards, so don't repeat every line of them."""
 
 
-def build(profile) -> str:
+# Words that are common in Hinglish and aren't English words.
+HINGLISH = re.compile(r"\b(kya|kuch|nahi|nahin|hai|hain|ke|ka|ki|ko|mein|andar|chahiye|kar|karo|bhej|khana|khilao|mujhe|"
+                      r"teekha|meetha|halka|sasta|jaldi|accha|acha|bina|wala|wali|aur|bhi|koi|haan|theek|thik|yaar)\b", re.I)
+
+
+def language(said: list[str]) -> str:
+    """What to reply in. Small models drift into Hinglish when told only to match the user."""
+    for text in reversed(said):
+        if re.search("[\u0900-\u097f]", text):
+            return "Hindi, in Hindi script"
+        if HINGLISH.search(text):
+            return "Hinglish"
+        if len(text.split()) > 2:  # a bare "yes" or "2 please" says nothing about the language
+            break
+    return "English only, with no Hindi or Hinglish words"
+
+
+def build(profile, said: list[str]) -> str:
     avoid = ", ".join([*profile.allergens, *profile.unverified_allergens]).replace("_", " ") or "nothing"
     budget = f"₹{profile.budget}" if profile.budget is not None else "not set"
     return (f"{SYSTEM}\n\nThis user: city {profile.city}; diet {profile.diet}; avoids {avoid}; "
             f"usual budget {budget}. These change only on their Profile page.\n\n"
-            "Language: match the user's latest message, whatever language was used earlier. If it is in English, "
-            "reply only in English, with no Hindi words. If it is in Hinglish, reply in Hinglish. "
-            "If it is in Hindi script, reply in Hindi script. A bare \"yes\" keeps the language of the chat.")
+            f"Reply in {language(said)}.")

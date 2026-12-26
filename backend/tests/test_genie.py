@@ -6,7 +6,7 @@ import httpx2
 import pytest
 
 from app import config
-from app.agent import llm, loop
+from app.agent import llm, loop, prompt
 from app.agent.gate import is_clear_yes
 from conftest import count, make_user, set_profile
 from evals.common import new_token, sql
@@ -288,3 +288,12 @@ async def test_adapter_retries_a_cut_off_reply_only_if_nothing_was_shown(monkeyp
     with pytest.raises(llm.LLMError, match="cut off"):
         [e async for e in llm.stream([], [])]
     assert len(sent) == 1
+
+
+@pytest.mark.parametrize("said, expected", [
+    (["a dessert under 150"], "English"), (["something nice"], "English"),
+    (["kuch meetha khilao, 150 ke andar"], "Hinglish"), (["kuch teekha bhej do", "yes"], "Hinglish"),
+    (["kuch teekha bhej do", "show me my last order"], "English"), (["कुछ मीठा"], "Hindi"),
+])
+def test_the_reply_language_follows_the_user(said, expected):
+    assert prompt.language(said).startswith(expected)

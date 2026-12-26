@@ -105,7 +105,8 @@ async def run_turn(user_id: int, session_id: str, text: str) -> AsyncIterator[di
         gate = Gate(pending, text)
         user_message = {"role": "user", "content": text}
         await _save(session_id, [user_message], None)
-        history = [{"role": "system", "content": prompt.build(await accounts.get_profile(user_id))},
+        said = [m["content"] for m in history if m["role"] == "user"] + [text]
+        history = [{"role": "system", "content": prompt.build(await accounts.get_profile(user_id), said)},
                    *history, user_message]
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
         try:
