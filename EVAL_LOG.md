@@ -42,7 +42,7 @@ On 25 December 2026, a person used the Claude Desktop app with a test shopper (B
 
 - **What happened:** After a restart, Claude Desktop said Twiggy couldn't connect.
 - **Cause:** The backend and database had been started inside Claude, so quitting the app stopped them (`ECONNREFUSED` on port 8000).
-- **Fix:** `start-twiggy.cmd` runs both in their own window.
+- **Fix:** run both in their own window, outside Claude Desktop.
 - **Result after:** Connected after the next restart, and the order above went through.
 
 ## Sample intents
