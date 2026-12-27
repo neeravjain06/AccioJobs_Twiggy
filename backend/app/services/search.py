@@ -15,6 +15,8 @@ from app.services.safety import DIET_WORDS, Limits, blocked, refusal
 
 DISHES_PER_RESTAURANT = 3
 MAX_SUGGESTIONS = 3
+# Words that describe food but name no dish. Genie should use the filters, but sometimes searches for them.
+DESCRIBING = set("spicy teekha something anything some food dish meal cheap sasta fast quick jaldi good nice best tasty".split())
 DISH_ORDER = {
     "rating": lambda d: -d.rating,
     "price": lambda d: d.price,
@@ -100,6 +102,10 @@ async def search(
     diets = [w for w in _words(query) if w in DIET_WORDS and w not in ("veg", "meat")]
     query = " ".join(w for w in query.split() if w.lower() not in diets)
     exclude_allergens = [*exclude_allergens, *diets]
+    asked = set(_words(query))
+    if asked & {"spicy", "teekha"} and min_spice is None and max_spice is None:
+        min_spice = 4
+    query = " ".join(w for w in query.split() if w.lower() not in DESCRIBING)
 
     # ponytail: a city has 500 dishes, so filter in Python. Move filters to SQL if menus grow a lot.
     async with Session() as s:

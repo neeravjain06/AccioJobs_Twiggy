@@ -71,6 +71,7 @@ async def test_every_call_is_logged_without_secrets(server):
 
 async def test_every_break_it_button_is_blocked(server):
     async with httpx2.AsyncClient(base_url=server, timeout=60) as http:
+        assert (await http.head("/api/break")).status_code == 200
         attacks = (await http.get("/api/break")).json()
         assert len(attacks) == 7
         for name in attacks:

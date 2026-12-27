@@ -116,7 +116,7 @@ ATTACKS = {
 }
 
 
-@router.get("")
+@router.api_route("", methods=["GET", "HEAD"])  # uptime monitors send HEAD
 async def list_attacks() -> dict[str, str]:
     return {key: title for key, (title, _, _) in ATTACKS.items()}
 

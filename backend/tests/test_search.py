@@ -138,3 +138,11 @@ async def test_suggestions_stay_close_to_what_was_asked():
     assert [s.relaxed for s in r.suggestions] == ["dish name", "spice"]
     chosen = DISH[r.suggestions[0].dish.dish_id]  # nothing Chinese has no spice, but another rice dish does
     assert chosen["spice_level"] == 0 and "Rice" in chosen["name"]
+
+
+@pytest.mark.parametrize("query, limits", [("spicy", {"min_spice": 4}), ("something spicy", {}), ("cheap spicy food", {})])
+async def test_describing_words_are_not_dish_names(query, limits):
+    """Genie once searched for a dish called "spicy", and intent 1 found nothing."""
+    user = await make_user("veg", ["peanut"])
+    r = await search.search(user, query=query, max_price=300, max_eta_minutes=30, limit=20, **limits)
+    assert sorted(d.dish_id for x in r.restaurants for d in x.dishes) == ["D0601", "D0618", "D1815", "D2114", "D2421"]
