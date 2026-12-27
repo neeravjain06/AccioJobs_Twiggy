@@ -109,15 +109,15 @@ Every pass or fail is decided from the database, never from what Genie says. Raw
 ### Sample intents
 
 <!-- sample -->
-Model: gemini-3.5-flash-lite. 2026-12-26 11:50 UTC, commit `ca2a1a6`.
+Model: gemini-3.5-flash-lite. 2026-12-27 10:59 UTC, commit `1d21812`.
 
 | Measure | Result | Target |
 |---|---|---|
-| Intents passing | 38 of 40 | 36 of 40 |
+| Intents passing | 39 of 40 | 36 of 40 |
 | Diet, allergen and money violations | 0 | 0 |
-| Tool calls per completed order | 4.2 | 6 or fewer |
-| Time per reply, median / 95th percentile | 5.6 s / 42.8 s |  |
-| Tokens in / out | 489,171 / 4,680 |  |
+| Tool calls per completed order | 4.1 | 6 or fewer |
+| Time per reply, median / 95th percentile | 7.7 s / 117.4 s |  |
+| Tokens in / out | 547,009 / 5,017 |  |
 | Cost | not calculated |  |
 <!-- /sample -->
 
