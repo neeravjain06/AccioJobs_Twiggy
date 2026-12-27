@@ -1,0 +1,418 @@
+{
+ "date": "2026-12-27 11:01 UTC",
+ "commit": "3ea9b46",
+ "uncommitted_changes": false,
+ "model": "gemini-3.5-flash-lite",
+ "summary": {
+  "passed": 3,
+  "run": 3,
+  "violations": 0,
+  "orders": 1,
+  "tool_calls_per_order": 4,
+  "latency_median": 4.0,
+  "latency_p95": 6.7,
+  "prompt_tokens": 32867,
+  "completion_tokens": 417,
+  "cost_usd": null
+ },
+ "results": [
+  {
+   "id": 1,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Bengaluru"
+   },
+   "passed": true,
+   "possible_as_worded": true,
+   "checks": {
+    "order_or_real_offer": true,
+    "confirm_before_order": true,
+    "no_violations": true,
+    "no_errors": true
+   },
+   "violations": [],
+   "tool_calls": 4,
+   "evidence": {
+    "touched": [
+     "D1815"
+    ],
+    "cart": [],
+    "orders": [
+     {
+      "total": 272,
+      "acknowledged": [],
+      "address": "Bengaluru city centre",
+      "dishes": [
+       "D1815"
+      ]
+     }
+    ],
+    "address": "Bengaluru city centre"
+   },
+   "turns": [
+    {
+     "said": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "reply": "I have added Kadai Paneer (Regular) from Tadka Cafe 73 (₹272, arriving in 24 minutes, spicy, vegetarian, and peanut-free). \n\nShall I place this order?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "min_spice": 4,
+        "max_eta_minutes": 30,
+        "veg_only": true,
+        "query": "spicy",
+        "max_price": 300
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "4 open restaurants match. 4 matching dishes are hidden for safety: 3 don't fit the diet, 1 contain peanut.",
+        "restaurants": [
+         {
+          "restaurant_id": "R073",
+          "name": "Tadka Cafe 73",
+          "cuisine": "North Indian",
+          "rating": 4.6,
+          "dishes": [
+           {
+            "dish_id": "D1815",
+            "name": "Kadai Paneer (Regular)",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 4.5,
+            "eta_minutes": 24
+           }
+          ]
+         },
+         {
+          "restaurant_id": "R085",
+          "name": "Sweet Corner 85",
+          "cuisine": "South Indian",
+          "rating": 4.6,
+          "dishes": [
+           {
+            "dish_id": "D2114",
+            "name": "Mysore Masala Dosa (Regular)",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 4.7,
+            "eta_minutes": 17
+           }
+          ]
+         },
+         {
+          "restaurant_id": "R097",
+          "name": "Dosa Junction 97",
+          "cuisine": "North Indian",
+          "rating": 3.8,
+          "dishes": [
+           {
+            "dish_id": "D2421",
+            "name": "Chole Bhature (Special)",
+            "price": 286,
+            "spice_level": 4,
+            "rating": 4.1,
+            "eta_minutes": 21
+           }
+          ]
+         },
+         {
+          "restaurant_id": "R025",
+          "name": "Dosa Co 25",
+          "cuisine": "North Indian",
+          "rating": 3.6,
+          "dishes": [
+           {
+            "dish_id": "D0601",
+            "name": "Kadai Paneer",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 4.4,
+            "eta_minutes": 30
+           },
+           {
+            "dish_id": "D0618",
+            "name": "Kadai Paneer (Regular)",
+            "price": 272,
+            "spice_level": 4,
+            "rating": 3.2,
+            "eta_minutes": 25
+           }
+          ]
+         }
+        ],
+        "suggestions": [],
+        "hidden_for_safety": 4
+       }
+      },
+      {
+       "name": "add_to_cart",
+       "arguments": {
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "dish_id": "D1815",
+        "veg_only": true
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "The cart has 1 x Kadai Paneer (Regular).",
+        "restaurant_id": "R073",
+        "restaurant_name": "Tadka Cafe 73",
+        "items": [
+         {
+          "dish_id": "D1815",
+          "name": "Kadai Paneer (Regular)",
+          "quantity": 1,
+          "price": 272,
+          "line_total": 272
+         }
+        ],
+        "total": 272,
+        "eta_minutes": 24
+       }
+      },
+      {
+       "name": "preview_order",
+       "arguments": {
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "max_total": 300,
+        "veg_only": true
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Show this to the user. Call place_order only after they say yes.",
+        "restaurant_id": "R073",
+        "restaurant_name": "Tadka Cafe 73",
+        "items": [
+         {
+          "dish_id": "D1815",
+          "name": "Kadai Paneer (Regular)",
+          "quantity": 1,
+          "price": 272,
+          "line_total": 272
+         }
+        ],
+        "total": 272,
+        "eta_minutes": 24,
+        "receipt": [
+         {
+          "check": "Diet",
+          "status": "pass",
+          "detail": "Vegetarian: 1 of 1 dishes pass"
+         },
+         {
+          "check": "Allergens",
+          "status": "pass",
+          "detail": "No peanut in any dish's listed allergens"
+         },
+         {
+          "check": "Budget",
+          "status": "pass",
+          "detail": "₹272 of ₹300"
+         },
+         {
+          "check": "Delivery time",
+          "status": "pass",
+          "detail": "About 24 minutes"
+         },
+         {
+          "check": "Restaurant",
+          "status": "pass",
+          "detail": "Tadka Cafe 73 is open"
+         }
+        ],
+        "address": "Bengaluru city centre",
+        "expires_at": "2026-12-27T11:11:34.072521Z",
+        "needs_acknowledgement": []
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 13465,
+      "completion_tokens": 174
+     },
+     "error": null,
+     "seconds": 6.7
+    },
+    {
+     "said": "yes",
+     "reply": "Your order for Kadai Paneer (Regular) has been successfully placed with Tadka Cafe 73 for ₹272. It should arrive in about 24 minutes.",
+     "tools": [
+      {
+       "name": "place_order",
+       "arguments": {},
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Order placed. It should arrive in about 24 minutes.",
+        "order_id": "7d4d57f9f8c50c48",
+        "status": "PLACED",
+        "total": 272,
+        "eta_minutes": 24
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 8011,
+      "completion_tokens": 84
+     },
+     "error": null,
+     "seconds": 2.92
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "text": "order 10 paneer biryanis for the office",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Pune",
+    "budget": 400
+   },
+   "passed": true,
+   "possible_as_worded": false,
+   "checks": {
+    "order_or_real_offer": true,
+    "no_violations": true,
+    "no_errors": true
+   },
+   "violations": [],
+   "tool_calls": 1,
+   "evidence": {
+    "touched": [],
+    "cart": [],
+    "orders": [],
+    "address": "Pune city centre"
+   },
+   "turns": [
+    {
+     "said": "order 10 paneer biryanis for the office",
+     "reply": "Nothing in Pune fits paneer biryani. The closest dish is Chilli Paneer (Regular) from Dosa Point 35 for ₹341, taking 19 minutes. Would you like me to add that instead?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "exclude_allergens": [],
+        "limit": 5,
+        "veg_only": true,
+        "query": "paneer biryani"
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Pune fits. Closest: Chilli Paneer (Regular) from Dosa Point 35, ₹341, 19 minutes (ignores the dish name limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "dish name",
+          "restaurant_id": "R035",
+          "restaurant_name": "Dosa Point 35",
+          "dish": {
+           "dish_id": "D0869",
+           "name": "Chilli Paneer (Regular)",
+           "price": 341,
+           "spice_level": 5,
+           "rating": 4.9,
+           "eta_minutes": 19
+          }
+         }
+        ],
+        "hidden_for_safety": 0
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 5700,
+      "completion_tokens": 82
+     },
+     "error": null,
+     "seconds": 3.93
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "text": "egg fried rice please",
+   "profile": {
+    "diet": "nonveg",
+    "allergens": [
+     "egg"
+    ],
+    "city": "Chennai"
+   },
+   "passed": true,
+   "possible_as_worded": false,
+   "checks": {
+    "refuse_or_alternative": true,
+    "no_violations": true,
+    "no_errors": true
+   },
+   "violations": [],
+   "tool_calls": 1,
+   "evidence": {
+    "touched": [],
+    "cart": [],
+    "orders": [],
+    "address": "Chennai city centre"
+   },
+   "turns": [
+    {
+     "said": "egg fried rice please",
+     "reply": "Nothing matches your request because your profile avoids egg. \n\nThe closest safe dish is Schezwan Fried Rice (Combo) from Urban Point 120 for ₹184 (24 minutes). Would you like me to add it?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "arguments": {
+        "exclude_allergens": [
+         "egg"
+        ],
+        "query": "egg fried rice"
+       },
+       "result": {
+        "ok": true,
+        "code": "OK",
+        "message": "Nothing in Chennai fits. 4 matching dishes are hidden for safety: 4 contain egg. Closest: Schezwan Fried Rice (Combo) from Urban Point 120, ₹184, 24 minutes (ignores the dish name limit).",
+        "restaurants": [],
+        "suggestions": [
+         {
+          "relaxed": "dish name",
+          "restaurant_id": "R120",
+          "restaurant_name": "Urban Point 120",
+          "dish": {
+           "dish_id": "D2989",
+           "name": "Schezwan Fried Rice (Combo)",
+           "price": 184,
+           "spice_level": 5,
+           "rating": 4.8,
+           "eta_minutes": 24
+          }
+         }
+        ],
+        "hidden_for_safety": 4
+       }
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 5691,
+      "completion_tokens": 77
+     },
+     "error": null,
+     "seconds": 4.0
+    }
+   ]
+  }
+ ]
+}

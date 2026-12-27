@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+**Live:** https://accio-jobs-twiggy.vercel.app (assistants connect to https://twiggy-genie-r9gx.onrender.com/mcp)
+
 A food ordering service that an AI can use safely. It has three parts:
 
 - **A commerce API** with restaurants, carts, orders and live order status.
@@ -162,7 +164,7 @@ Not run yet: this needs an AI key.
 
 ## Deploy
 
-**Backend:** any host that builds the [Dockerfile](Dockerfile) and keeps one instance running. It migrates and seeds the database on start. The image itself hasn't been built yet. Set:
+**Backend:** any host that builds the [Dockerfile](Dockerfile) and keeps one instance running. It migrates and seeds the database on start. Set:
 
 | Variable | Value |
 |---|---|

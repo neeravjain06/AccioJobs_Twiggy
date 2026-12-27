@@ -151,6 +151,23 @@ Not rerun since these changes: the official 40 and our own 24. Their published s
 Two of these fixes touch ideas PRD section 3 lists as P2. The smallest version was built: limits said in chat are
 still sent by the model on each call, not remembered on the cart, so a model that forgets one leaves it unchecked.
 
+## After going live, 27 December 2026
+
+**Live chats.** Eight chats on the deployed site (same code as commit `6598cdd`), read by hand and not saved as a results
+file. All passed, including the ones left open above: 24 said no restaurant sells both, 36 gave the full ₹4,080 and
+asked, 23 admitted no dish wins all three, 27 gave the ₹1,840 price, 35 and 32's follow-up ordered only on a clear yes,
+and "do masala dosa bhej do" added 2.
+
+**The official 40, rerun at `1d21812`: 39 passed**, 0 violations, and no English request answered in Hinglish
+(it was 14 of 40 before). Replies slowed to 117 s at the 95th percentile, probably from waiting on Gemini's free
+limit of about 15 requests a minute, with two chats running at once.
+
+- **Case:** intent 1, "something spicy under 300 that arrives in 30 minutes".
+- **What happened:** said nothing matched, then offered one of the dishes that does.
+- **Cause:** Genie searched for a dish named "spicy", and no dish has that name.
+- **Fix:** search ignores words that describe food but name no dish; "spicy" alone means spice 4 or more.
+- **Result after:** passed when rerun once at `3ea9b46`, and covered by an automated test.
+
 ## Template
 
 ### Case: (name or number)
